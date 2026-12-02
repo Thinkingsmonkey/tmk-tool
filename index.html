@@ -83,7 +83,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.02 22:20</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.02 22:41</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -252,9 +252,12 @@
 
   <section class="card">
     <h2>總複製</h2>
+    <label style="display:block;margin-bottom:10px">開頭文字（貼在最前面，會自動記住；不需要就留空）
+      <textarea id="cpHead" rows="4" style="display:block;width:100%;margin-top:6px;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px" placeholder="例：各位夥伴早安，以下是今天的報表"></textarea>
+    </label>
     <div class="row">
       <button id="cpAll">總複製（貼到 Outlook）</button>
-      <span class="note">順序：聽 CALL 人員 → 早上報表 → 進件 EMAIL → 通時表格，中間空一行；沒放檔案的區塊會跳過</span>
+      <span class="note">順序：開頭文字 → 聽 CALL 人員 → 早上報表 → 進件 EMAIL → 通時表格，中間空一行；沒放檔案的區塊會跳過</span>
     </div>
     <div id="cpAllMsg" class="msg"></div>
   </section>
@@ -2066,6 +2069,9 @@ td > div { line-height: inherit; }
   }));
 
   // 總複製：把有內容的區塊依序接起來，中間空一行
+  // 總複製的開頭文字：打了就記住
+  $('cpHead').value = store.get('cpHead', '');
+  $('cpHead').addEventListener('input', () => store.set('cpHead', $('cpHead').value));
   $('cpAll').addEventListener('click', async () => {
     const parts = [], skip = [];
     const callReady = audit && perf && $('callOut').dataset.text;
@@ -2084,6 +2090,8 @@ td > div { line-height: inherit; }
     if (kpi) { const k = kpiTableHtml(); parts.push({ name: '通時表格', html: k.html, text: k.text }); }
     else skip.push('通時表格（要有 KPI 檔）');
     if (!parts.length) { $('cpAllMsg').innerHTML = '<span class="err">✖ 還沒有可以複製的內容，請先放入檔案</span>'; return; }
+    const head = $('cpHead').value.replace(/\s+$/, '');
+    if (head.trim()) parts.unshift({ name: '開頭文字', html: `<span style="font-family:新細明體,PMingLiU,serif">${esc(head).replace(/\r?\n/g, '<br>')}</span>`, text: head });
     const html = parts.map(p => `<div>${p.html}</div>`).join('<p style="margin:0">&nbsp;</p>');
     const text = parts.map(p => p.text).join('\r\n\r\n');
     const ok = await copyRich(html, text);
