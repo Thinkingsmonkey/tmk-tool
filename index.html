@@ -83,7 +83,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.02 22:16</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.02 22:20</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -309,7 +309,8 @@
       </div>
       <div style="overflow-x:auto"><table id="sideTable"></table></div>
       <div class="row" style="margin-top:16px">
-        <button id="sideSave">存檔 側聽紀錄表</button>
+        <button id="sidePrint">列印</button>
+        <button id="sideSave" class="light">存檔 側聽紀錄表（Excel）</button>
         <span id="sideSaveMsg" class="note"></span>
       </div>
     </div>
@@ -1221,9 +1222,96 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     return out;
   }
 
+  // ---------- 側聽紀錄表：直接列印 ----------
+  // 把產生好的活頁簿（xlsx）畫成一樣格式的網頁表格：字型、框線、合併、欄寬、列高照檔案；
+  // 紙張照原檔：A4 橫向、邊界 0.6／0.9 公分、縮放 89%（放不下一頁就再縮到剛好一頁）。
+  const PRINT_PAGE = { wMm: 297, hMm: 210, lr: 0.2362204724409449, tb: 0.35433070866141736, scale: 0.89 };
+  const colPx = w => Math.trunc((w || 8.43) * 8 + 5); // Excel 欄寬（字元）→ 像素：預設字型 新細明體 12 的數字寬 8px
+  function cssColor(c) { const a = c && c.argb; return a && /^[0-9A-F]{8}$/i.test(a) ? '#' + a.slice(2) : ''; }
+  function cssFont(f) {
+    if (!f) return '';
+    let s = '';
+    if (f.name) s += `font-family:'${f.name}';`;
+    if (f.size) s += `font-size:${f.size}pt;`;
+    s += `font-weight:${f.bold ? 'bold' : 'normal'};`;
+    if (f.italic) s += 'font-style:italic;';
+    const dec = [f.underline ? 'underline' : '', f.strike ? 'line-through' : ''].filter(Boolean).join(' ');
+    if (dec) s += `text-decoration:${dec};`;
+    const col = cssColor(f.color); if (col) s += `color:${col};`;
+    return s;
+  }
+  const BORDER_CSS = { thin: '1px solid', hair: '1px solid', dotted: '1px dotted', dashDot: '1px dashed', dashDotDot: '1px dotted', dashed: '1px dashed',
+    medium: '2px solid', mediumDashed: '2px dashed', mediumDashDot: '2px dashed', mediumDashDotDot: '2px dotted', slantDashDot: '2px dashed', thick: '3px solid', double: '3px double' };
+  const cssBorder = (side, b) => b && b.style && BORDER_CSS[b.style] ? `border-${side}:${BORDER_CSS[b.style]} ${cssColor(b.color) || '#000'};` : '';
+  const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function sheetPrintTable(ws, lastRow, lastCol) {
+    const merges = {}; // 左上角 'r,c' → {r2,c2}；被合併掉的格子記 true
+    const covered = new Set();
+    Object.values(ws._merges || {}).forEach(m => {
+      const { top, left, bottom, right } = m.model || m;
+      merges[`${top},${left}`] = { bottom, right };
+      for (let r = top; r <= bottom; r++) for (let c = left; c <= right; c++) if (r !== top || c !== left) covered.add(`${r},${c}`);
+    });
+    const widths = []; for (let c = 1; c <= lastCol; c++) widths.push(colPx(ws.getColumn(c).width));
+    const heights = []; for (let r = 1; r <= lastRow; r++) heights.push(ws.getRow(r).height || (ws.properties && ws.properties.defaultRowHeight) || 16.5);
+    let rows = '';
+    for (let r = 1; r <= lastRow; r++) {
+      let tds = '';
+      for (let c = 1; c <= lastCol; c++) {
+        if (covered.has(`${r},${c}`)) continue;
+        const m = merges[`${r},${c}`], r2 = m ? Math.min(m.bottom, lastRow) : r, c2 = m ? Math.min(m.right, lastCol) : c;
+        const cell = ws.getCell(r, c), st = cell.style || {}, al = st.alignment || {};
+        // 合併格的框線：上、左看左上角，右看右上角，下看左下角
+        const bTop = (st.border || {}).top, bLeft = (st.border || {}).left;
+        const bRight = (ws.getCell(r, c2).border || {}).right, bBottom = (ws.getCell(r2, c).border || {}).bottom;
+        const v = cell.value;
+        const isNum = typeof v === 'number';
+        const h = { left: 'left', center: 'center', right: 'right', justify: 'justify', distributed: 'justify', centerContinuous: 'center', fill: 'left' }[al.horizontal] || (isNum ? 'right' : 'left');
+        const va = { top: 'top', middle: 'middle', bottom: 'bottom', justify: 'middle', distributed: 'middle' }[al.vertical] || 'bottom';
+        let css = cssFont(st.font) + `text-align:${h};vertical-align:${va};white-space:${al.wrapText ? 'pre-wrap' : 'pre'};` +
+          cssBorder('top', bTop) + cssBorder('left', bLeft) + cssBorder('right', bRight) + cssBorder('bottom', bBottom);
+        const fill = st.fill && st.fill.type === 'pattern' && st.fill.pattern === 'solid' && cssColor(st.fill.fgColor); if (fill) css += `background:${fill};`;
+        let inner = '';
+        // Excel：不換行的字可以延伸到右邊的空格子，碰到有字的格子就截掉
+        const filled = (rr, cc) => covered.has(`${rr},${cc}`) || !!merges[`${rr},${cc}`] || (x => x != null && x !== '')(ws.getCell(rr, cc).value);
+        let clipW = 0;
+        if (!al.wrapText && (h === 'left') && !m) { clipW = widths[c - 1]; for (let k = c + 1; k <= lastCol && !filled(r, k); k++) clipW += widths[k - 1]; }
+        if (v && v.richText) inner = v.richText.map(x => `<span style="${cssFont(x.font)}">${escH(x.text)}</span>`).join('');
+        else if (v != null && v !== '') inner = escH(typeof v === 'object' ? (v.result ?? v.text ?? '') : v);
+        if (clipW && inner) inner = `<div style="width:${clipW - 4}px;overflow:hidden;white-space:pre">${inner}</div>`;
+        tds += `<td${m ? ` rowspan="${r2 - r + 1}" colspan="${c2 - c + 1}"` : ''} style="${css}">${inner}</td>`;
+      }
+      rows += `<tr style="height:${heights[r - 1]}pt">${tds}</tr>`;
+    }
+    const W = widths.reduce((a, b) => a + b, 0), H = heights.reduce((a, b) => a + b, 0) * 96 / 72;
+    return { W, H, html: `<table style="width:${W}px"><colgroup>${widths.map(w => `<col style="width:${w}px">`).join('')}</colgroup>${rows}</table>` };
+  }
+  // 多個活頁簿（每個一頁）→ 一份可以直接列印的網頁
+  async function sidePrintHtml(buffers, title) {
+    const P = PRINT_PAGE, mm = 96 / 25.4;
+    const availW = (P.wMm - P.lr * 2 * 25.4) * mm - 2, availH = (P.hMm - P.tb * 2 * 25.4) * mm - 2;
+    const pages = [];
+    for (const buf of buffers) {
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+      const t = sheetPrintTable(wb.worksheets[0], 29, 14); // 列印範圍 A1:N29（照原檔）
+      const z = Math.min(P.scale, availW / t.W, availH / t.H);
+      pages.push(`<div class="pg" style="zoom:${z.toFixed(4)}">${t.html}</div>`);
+    }
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || '側聽紀錄表')}</title><style>
+@page { size: A4 landscape; margin: ${P.tb}in ${P.lr}in; }
+html, body { margin: 0; background: #fff; color: #000; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pg { page-break-after: always; break-after: page; }
+.pg:last-child { page-break-after: auto; break-after: auto; }
+table { table-layout: fixed; border-collapse: collapse; font-family: "新細明體", PMingLiU, serif; font-size: 12pt; }
+td { padding: 0 2px; overflow: visible; line-height: 1.15; }
+td > div { line-height: inherit; }
+</style></head><body>${pages.join('')}</body></html>`;
+  }
+
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -2115,6 +2203,26 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       side.recs.map((r, i) => `<tr><td>${esc(r.file)}</td><td>${esc(r.id)}</td><td>${esc(r.cust)}</td><td>${esc(r.tmr)}</td><td>${esc(where(i))}</td></tr>`).join('');
   }
   $('sideDate').addEventListener('change', () => { $('sideSaveMsg').textContent = ''; side && renderSideTable(); });
+  // 直接列印：在看不到的框裡畫出一樣格式的表，叫出 Edge 的列印視窗（不用存檔）
+  $('sidePrint').addEventListener('click', async () => {
+    if (!side) return;
+    if (!$('sideDate').value) { $('sideSaveMsg').innerHTML = '<span class="err">✖ 請先選側聽日期</span>'; return; }
+    $('sidePrint').disabled = true; $('sideSaveMsg').textContent = '';
+    try {
+      const d = fromInput($('sideDate').value), opt = { date: d, group: $('sideGroup').value.trim() }, list = Core.sideFiles(side.recs, d), bufs = [];
+      for (const x of list) bufs.push(await Core.buildSideListen(SIDE_TPL, x.recs, opt));
+      const html = await Core.sidePrintHtml(bufs, list[0].name.replace(/\.xlsx$/, ''));
+      const old = document.getElementById('sidePrintFrame'); if (old) old.remove();
+      const f = document.createElement('iframe');
+      f.id = 'sidePrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      document.body.appendChild(f);
+      f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+      try { await f.contentDocument.fonts.ready; } catch (e) {}
+      f.contentWindow.focus(); f.contentWindow.print();
+      $('sideSaveMsg').textContent = `已開列印視窗（${list.length} 頁）。第一次印請把「頁首及頁尾」取消勾選，Edge 會記住`;
+    } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    $('sidePrint').disabled = false;
+  });
   $('sideSave').addEventListener('click', async () => {
     if (!side) return;
     if (!$('sideDate').value) { $('sideSaveMsg').innerHTML = '<span class="err">✖ 請先選側聽日期</span>'; return; }
