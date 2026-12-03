@@ -52,6 +52,7 @@
   td.fill { background:#c0e5f5; }
   td.yel { background:#ffff00; }
   tr.excl td:not(.ctl) { color:#999; }
+  tr.me td { background:#fff8e1; }
   td.ctl { background:#f7f9fc; }
   /* 通時表格往右捲時，姓名欄固定在左邊（右側用陰影當框線，捲動時才看得到邊） */
   #kpiTable tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--card); box-shadow: inset -1px 0 0 var(--line), 2px 0 4px rgba(0,0,0,.08); }
@@ -73,8 +74,8 @@
   #qTable td { white-space: normal; text-align: left; }
   #qTable td.n { text-align: center; white-space: nowrap; }
   #qTable tr.on td { background: #fff2cc; font-weight: bold; }
-  #histOut h3 { font-size: 19px; margin: 22px 0 4px; }
-  #histOut select { font: inherit; padding: 4px 8px; }
+  #histOut h3, #yOut h3 { font-size: 19px; margin: 22px 0 4px; }
+  #histOut select, #yOut select { font: inherit; padding: 4px 8px; }
   td.best { background:#d9f2df; font-weight:bold; }   /* 個人最好的月 */
   td.good { color: var(--ok); font-weight:bold; }      /* 達標 */
   td.bad { color: var(--err); }                         /* 差很多 */
@@ -86,7 +87,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 12:38</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 20:37</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -296,7 +297,7 @@
       <input id="histFile" type="file" accept=".xls,.xlsx" multiple class="hidden">
     </div>
     <div id="histFileMsg" class="msg"></div>
-    <div class="note" style="margin-top:8px">拖到「每日報表」② 也可以。資料會記在這台電腦，下次打開還在。規則：沒有那天的資料＝請假；早上沒通時＝早上請假、下午沒通時＝下午請假；平均只算全天有上班的日子；第一通 10:01 以後算晚；襄理本人不列。</div>
+    <div class="note" style="margin-top:8px">拖到「每日報表」② 也可以。資料會記在這台電腦，下次打開還在。規則：沒有那天的資料＝請假；早上沒通時＝早上請假、下午沒通時＝下午請假；平均只算全天有上班的日子；第一通 10:01 以後算晚；襄理本人（① 的名字）看得到自己的數字，但不算進全組平均；前任襄理等不想看的人，在「每個人」表格按「移除」。</div>
     <div id="histInfo" class="msg"></div>
     <div class="row" style="margin-top:8px"><button class="light" id="histClr">清除歷史資料</button><span id="histMsg" class="note"></span></div>
 
@@ -309,12 +310,38 @@
     <div class="row"><label>工作月 <select id="histMonth"></select></label>
       <button class="light" id="cpHistM">複製表格（貼到 Outlook）</button><span id="cpHistMMsg" class="note"></span></div>
     <div style="overflow-x:auto"><table id="histMonthTable"></table></div>
+    <div id="histHideNote" class="note" style="margin-top:6px"></div>
 
     <h3>某個人：各工作月</h3>
     <div class="row"><label>組員 <select id="histPerson"></select></label>
       <button class="light" id="cpHistP">複製表格（貼到 Outlook）</button><span id="cpHistPMsg" class="note"></span></div>
     <div style="overflow-x:auto"><table id="histPersonTable"></table></div>
     <div id="histPersonNote" class="msg"></div>
+    </div>
+  </section>
+  <section id="yOut" class="card">
+    <h2>⑪ 年度業績（每個工作月的個人業績排名）</h2>
+    <div id="yDrop" class="dropz">把年度業績檔（例如「2026.xlsx」，每個工作月一張「N工」工作表）拖到這裡，或點這裡選檔案
+      <input id="yFile" type="file" accept=".xlsx,.xls" class="hidden">
+    </div>
+    <div id="yMsg" class="msg"></div>
+    <div class="note" style="margin-top:8px">只看「目前組員」（最後一個工作月業襄是你的人）和你自己（① 業務襄理的名字），加上你帶組那幾個月整組的合計；其他組只用來算組排名。資料只記在這台電腦，再放一次新的檔就取代。</div>
+    <div id="yBody" class="hidden">
+    <h3>我這組各工作月</h3>
+    <div class="row"><button class="light" id="cpYG">複製表格（貼到 Outlook）</button><span id="cpYGMsg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="yGroup"></table></div>
+    <div id="yGroupNote" class="note"></div>
+
+    <h3>某個工作月：每個人</h3>
+    <div class="row"><label>工作月 <select id="yMonth"></select></label>
+      <button class="light" id="cpYM">複製表格（貼到 Outlook）</button><span id="cpYMMsg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="yMonthTable"></table></div>
+
+    <h3>某個人：各工作月</h3>
+    <div class="row"><label>人員 <select id="yPerson"></select></label>
+      <button class="light" id="cpYP">複製表格（貼到 Outlook）</button><span id="cpYPMsg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="yPersonTable"></table></div>
+    <div class="note">綠底粗體＝他自己扣補後 FYP 最好的那個月。排名＝全公司個人排名（第幾名／當月人數）。</div>
     </div>
   </section>
   </div>
@@ -869,6 +896,52 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       return { sheet: sn, total: all.length, rows: mine };
     }
     throw new Error('找不到「群組名稱／專員未撥打筆數」表頭，請確認是不是保險未開發名單筆數報表');
+  }
+
+  // ---------- 讀：年度業績（例：2026.xlsx，每個工作月一張「N工」工作表＝全公司個人業績排名） ----------
+  // 只留下需要的：自己這組（業襄＝我）、我自己、目前組員的列，以及每組的合計（算組排名用）。網站公開，名字只存在這台電腦。
+  function parseYearPerf(arrayBuffer, manager, opt = {}) {
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    const nz = v => (typeof v === 'number' && isFinite(v) ? v : null);
+    const months = [];
+    for (const sn of wb.SheetNames) {
+      if (!/^\s*\d{1,2}\s*工\s*$/.test(sn)) continue;
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+      const hr = rows.findIndex(r => r.some(v => String(v).trim() === '業襄') && r.some(v => String(v).trim() === '姓名'));
+      if (hr < 0) continue;
+      const head = rows[hr].map(v => String(v).replace(/\s+/g, ''));
+      const ci = k => head.indexOf(k), last = k => head.lastIndexOf(k);
+      const c = { mgr: ci('業襄'), name: ci('姓名'), title: ci('職稱'), quota: ci('考核責任額'), rate: ci('達成率'), cnt: ci('舉積件數') >= 0 ? ci('舉積件數') : ci('舉績件數'),
+        hsN: ci('核實件數'), hsFyp: ci('核實FYP'), cxN: ci('契撤件數'), cxFyp: ci('契撤FYP'), net: last('核實FYP'), adj: ci('應補扣fyp'), fin: ci('扣補後FYP'), rank: ci('排名') };
+      if (c.mgr < 0 || c.name < 0 || c.fin < 0) continue;
+      const all = rows.slice(hr + 1).filter(r => String(r[c.name]).trim()).map(r => {
+        const g = k => (c[k] >= 0 ? r[c[k]] : '');
+        return { mgr: String(g('mgr')).trim(), name: String(g('name')).trim(), title: String(g('title')).trim(), quota: nz(g('quota')), rate: nz(g('rate')), cnt: nz(g('cnt')),
+          hsN: nz(g('hsN')), hsFyp: nz(g('hsFyp')), cxN: nz(g('cxN')), cxFyp: nz(g('cxFyp')), net: c.net !== c.hsFyp ? nz(g('net')) : null, adj: nz(g('adj')), fin: nz(g('fin')), rank: nz(g('rank')) };
+      });
+      // 每組合計（組排名用，不存名字以外的細節）
+      const grp = {};
+      all.forEach(p => { const k = p.mgr || '（無）'; const x = grp[k] || (grp[k] = { mgr: k, heads: 0, cnt: 0, hsN: 0, hsFyp: 0, cxN: 0, cxFyp: 0, fin: 0 });
+        x.heads++; ['cnt', 'hsN', 'hsFyp', 'cxN', 'cxFyp', 'fin'].forEach(f => x[f] += p[f] || 0); });
+      months.push({ ym: sn.replace(/\s/g, ''), total: all.length, all, groups: Object.values(grp) });
+    }
+    if (!months.length) throw new Error('找不到「N工」工作表（表頭要有「業襄」「姓名」「扣補後FYP」），請確認是不是年度業績檔');
+    // 目前組員＝最後一個工作月裡業襄是我的人
+    const lastM = months[months.length - 1];
+    const members = lastM.all.filter(p => p.mgr === manager).map(p => p.name);
+    const keep = new Set([manager, ...members]);
+    return {
+      members, months: months.map(m => ({ ym: m.ym, total: m.total, groups: m.groups.filter(g => g.mgr !== '0'),
+        rows: m.all.filter(p => p.mgr === manager || keep.has(p.name)) })),
+    };
+  }
+  // 一個月的組統計：我這組合計、全公司組排名（依扣補後FYP 合計）
+  function yearGroupStat(month, manager) {
+    const gs = month.groups.filter(g => g.heads > 0).slice().sort((a, b) => b.fin - a.fin);
+    const i = gs.findIndex(g => g.mgr === manager);
+    if (i < 0) return null;
+    const g = gs[i];
+    return { ...g, avgFin: g.heads ? g.fin / g.heads : null, rank: i + 1, groups: gs.length };
   }
 
   function parsePerf(arrayBuffer, manager) {
@@ -1451,7 +1524,7 @@ td > div { line-height: inherit; }
 
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -2212,7 +2285,10 @@ td > div { line-height: inherit; }
     ['19:00後\n還有打(天)', m => m.evening, N0, true],
     ['總通時', m => m.sumTT, HM, true],
   ];
-  const hExclude = () => [team().manager, ...histExcl];
+  // 移除的人（例如前任襄理）：歷史分析完全不顯示；存在這台電腦 tmk.histHide，可還原
+  let histHide = (() => { try { return JSON.parse(store.get('histHide', '[]')) || []; } catch (e) { return []; } })();
+  // 全組平均不算：襄理自己（① 的名字）＋打勾「不列入」＋移除的人；但襄理自己的各月數字看得到
+  const hExclude = () => [team().manager, ...histExcl, ...histHide];
   function histTable(rows, opt = {}) {
     // rows: [{label, m, cls}]；opt.best：每欄標出最好的那一格（個人各月用）
     const best = {};
@@ -2246,25 +2322,35 @@ td > div { line-height: inherit; }
     const selM = $('histMonth'), keepM = selM.value || store.get('histMonth', '');
     selM.innerHTML = A.months.slice().reverse().map(m => `<option>${m.ym}</option>`).join('');
     if ([...selM.options].some(o => o.value === keepM)) selM.value = keepM;
-    const all = Core.histAnalyze(hist, { exclude: [team().manager] });
-    const ym = selM.value;
+    const all = Core.histAnalyze(hist, { exclude: histHide });
+    const me = team().manager, ym = selM.value;
     const rowsM = all.people.map(n => ({ n, m: all.cell(n, ym) })).filter(x => x.m)
-      .sort((a, b) => histExcl.includes(a.n) - histExcl.includes(b.n) || (b.m.avgTT || 0) - (a.m.avgTT || 0))
-      .map(x => ({ label: x.n, m: x.m, cls: histExcl.includes(x.n) ? 'excl' : '', extra: `<td class="ctl"><input type="checkbox" data-hx="${esc(x.n)}" ${histExcl.includes(x.n) ? 'checked' : ''}></td>` }));
-    $('histMonthTable').innerHTML = ym ? histTable([...rowsM, { label: '全組平均', m: A.group(ym), cls: 'tot' }], { first: '組員（依平均通時排）', extraHead: '<th class="ctl">不列入</th>' }) : '';
+      .sort((a, b) => (a.n === me) - (b.n === me) || histExcl.includes(a.n) - histExcl.includes(b.n) || (b.m.avgTT || 0) - (a.m.avgTT || 0))
+      .map(x => x.n === me
+        ? { label: `${x.n}（襄理，不算全組平均）`, m: x.m, cls: 'me', extra: '<td class="ctl"></td><td class="ctl"></td>' }
+        : { label: x.n, m: x.m, cls: histExcl.includes(x.n) ? 'excl' : '', extra: `<td class="ctl"><input type="checkbox" data-hx="${esc(x.n)}" ${histExcl.includes(x.n) ? 'checked' : ''}></td><td class="ctl"><button class="rm" type="button" data-hh="${esc(x.n)}" title="例如前任襄理：歷史分析完全不顯示，之後可還原">移除</button></td>` });
+    $('histMonthTable').innerHTML = ym ? histTable([...rowsM, { label: '全組平均', m: A.group(ym), cls: 'tot' }], { first: '組員（依平均通時排）', extraHead: '<th class="ctl">不列入</th><th class="ctl">移除</th>' }) : '';
     $('histMonthTable').querySelectorAll('[data-hx]').forEach(el => el.addEventListener('change', () => {
       histExcl = histExcl.filter(x => x !== el.dataset.hx); if (el.checked) histExcl.push(el.dataset.hx);
       store.set('histExcl', JSON.stringify(histExcl)); renderHist();
     }));
+    $('histMonthTable').querySelectorAll('[data-hh]').forEach(el => el.addEventListener('click', () => {
+      if (!confirm(`要把「${el.dataset.hh}」從歷史分析移除嗎？（資料不會刪，下面可以還原）`)) return;
+      histHide = [...histHide.filter(x => x !== el.dataset.hh), el.dataset.hh]; store.set('histHide', JSON.stringify(histHide)); renderHist();
+    }));
+    $('histHideNote').innerHTML = histHide.length ? '已移除（不顯示）：' + histHide.map(n => `${esc(n)} <button class="light" type="button" data-hr="${esc(n)}">還原</button>`).join('　') : '';
+    $('histHideNote').querySelectorAll('[data-hr]').forEach(el => el.addEventListener('click', () => {
+      histHide = histHide.filter(x => x !== el.dataset.hr); store.set('histHide', JSON.stringify(histHide)); renderHist();
+    }));
     // 某人各月
     const selP = $('histPerson'), keepP = selP.value || store.get('histPerson', '');
-    selP.innerHTML = A.people.map(n => `<option>${esc(n)}</option>`).join('');
+    selP.innerHTML = all.people.map(n => `<option>${esc(n)}</option>`).join('');
     if ([...selP.options].some(o => o.value === keepP)) selP.value = keepP;
     const n = selP.value;
     if (!n) { $('histPersonTable').innerHTML = ''; $('histPersonNote').innerHTML = ''; return; }
-    const rowsP = A.months.map(m => ({ label: m.ym, m: A.cell(n, m.ym) })).filter(r => r.m);
-    $('histPersonTable').innerHTML = histTable([...rowsP, { label: '全部月份', m: A.cell(n, null), noBest: true, cls: 'tot' }], { first: '工作月', best: true });
-    const pb = A.buckets(n).filter(b => b.n);
+    const rowsP = all.months.map(m => ({ label: m.ym, m: all.cell(n, m.ym) })).filter(r => r.m);
+    $('histPersonTable').innerHTML = histTable([...rowsP, { label: '全部月份', m: all.cell(n, null), noBest: true, cls: 'tot' }], { first: '工作月', best: true });
+    const pb = all.buckets(n).filter(b => b.n);
     $('histPersonNote').innerHTML = '<span class="note">綠底粗體＝他自己最好的那個月；綠字＝有達標（通時 3 小時、通數 180）</span>' +
       (pb.length ? `<div style="margin-top:6px"><b>${esc(n)} 第一通幾點打 → 當天平均通時：</b>${pb.map(b => `${b.label} ${HM(b.avgTT)}（${b.n} 天，達 3 小時 ${PCT(b.rate3)}）`).join('；')}</div>` : '');
   }
@@ -2397,6 +2483,69 @@ td > div { line-height: inherit; }
     $('histFileMsg').innerHTML = msg.join('');
     renderHist();
   });
+
+  // ---------- ⑪ 年度業績 ----------
+  let yp = (() => { try { return JSON.parse(store.get('yperf', 'null')); } catch (e) { return null; } })();
+  dropZone($('yDrop'), $('yFile'), async files => {
+    const f = files[0]; if (!f) return;
+    try {
+      if (!team().manager) throw new Error('請先在「每日報表」① 填「業務襄理」（你的名字），工具才知道哪一組是你的');
+      yp = { ...Core.parseYearPerf(await f.arrayBuffer(), team().manager), file: f.name, mgr: team().manager };
+      store.set('yperf', JSON.stringify(yp));
+      $('yMsg').innerHTML = `<div class="ok">✔ ${esc(f.name)}：${yp.months.map(m => m.ym).join('、')}，目前組員 ${yp.members.length} 位</div>`;
+    } catch (err) { $('yMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`; }
+    renderYear();
+  });
+  const F1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
+  const YN = v => v == null ? '—' : String(Math.round(v));
+  const YCOLS = [['舉績\n件數', 'cnt', YN], ['核實\n件數', 'hsN', YN], ['核實\nFYP', 'hsFyp', F1], ['契撤\n件數', 'cxN', YN], ['契撤\nFYP', 'cxFyp', F1], ['扣補後\nFYP', 'fin', F1]];
+  const ySum = rows => { const s = {}; YCOLS.forEach(([, k]) => s[k] = rows.reduce((a, r) => a + (r[k] || 0), 0)); return s; };
+  function renderYear() {
+    $('yBody').classList.toggle('hidden', !yp);
+    if (!yp) return;
+    const me = yp.mgr, cur = new Set(yp.members);
+    if (!$('yMsg').innerHTML) $('yMsg').innerHTML = `<span class="note">已記住：${esc(yp.file)}（${yp.months.map(m => m.ym).join('、')}）</span>`;
+    // 我這組各月
+    const gRows = yp.months.map(m => ({ m, g: Core.yearGroupStat(m, me) })).filter(x => x.g);
+    $('yGroup').innerHTML = `<tr><th>工作月</th><th>人數</th>${YCOLS.map(c => `<th>${c[0]}</th>`).join('')}<th>人均扣補後\nFYP</th><th>組排名</th></tr>` +
+      gRows.map(({ m, g }) => `<tr><td>${m.ym}</td><td>${g.heads}</td>${YCOLS.map(([, k, f]) => `<td>${f(g[k])}</td>`).join('')}<td>${F1(g.avgFin)}</td><td>${g.rank} / ${g.groups}</td></tr>`).join('');
+    $('yGroupNote').textContent = gRows.length ? `組排名＝各組扣補後 FYP 合計比較。${yp.months.length - gRows.length ? `你帶組之前的 ${yp.months.length - gRows.length} 個工作月沒有列（那時候不是你這組）。` : ''}` : '檔案裡沒有業襄是你的工作月';
+    // 某工作月每個人
+    const selM = $('yMonth'), keepM = selM.value || store.get('yMonth', '');
+    selM.innerHTML = yp.months.slice().reverse().map(m => `<option>${m.ym}</option>`).join('');
+    if ([...selM.options].some(o => o.value === keepM)) selM.value = keepM;
+    const mo = yp.months.find(m => m.ym === selM.value);
+    const pHead = first => `<tr><th>${first}</th><th>業襄</th><th>職稱</th><th>考核\n責任額</th><th>達成率</th>${YCOLS.map(c => `<th>${c[0]}</th>`).join('')}<th>排名</th></tr>`;
+    const pCells = (r, total, best) => `<td>${esc(r.mgr)}</td><td>${esc(r.title)}</td><td>${YN(r.quota)}</td><td>${r.rate == null ? '—' : Math.round(r.rate * 100) + '%'}</td>` +
+      YCOLS.map(([, k, f]) => `<td class="${best && k === 'fin' ? 'best' : ''}">${f(r[k])}</td>`).join('') + `<td>${r.rank == null ? '—' : `${r.rank} / ${total}`}</td>`;
+    const label = r => r.name === me ? `${r.name}（我）` : cur.has(r.name) ? r.name : `${r.name}（已離組）`;
+    if (mo) {
+      const rows = mo.rows.slice().sort((a, b) => (b.fin || 0) - (a.fin || 0));
+      const g = Core.yearGroupStat(mo, me);
+      $('yMonthTable').innerHTML = pHead('姓名（依扣補後 FYP 排）') + rows.map(r => `<tr class="${cur.has(r.name) || r.name === me ? '' : 'excl'}"><td style="text-align:left">${esc(label(r))}</td>${pCells(r, mo.total)}</tr>`).join('') +
+        (g ? `<tr class="tot"><td style="text-align:left">全組合計（${g.heads} 人）</td><td></td><td></td><td></td><td></td>${YCOLS.map(([, k, f]) => `<td>${f(g[k])}</td>`).join('')}<td>組 ${g.rank} / ${g.groups}</td></tr>` : '');
+    } else $('yMonthTable').innerHTML = '';
+    // 某人各工作月
+    const people = [me, ...yp.members].filter((n, i, a) => a.indexOf(n) === i && yp.months.some(m => m.rows.some(r => r.name === n)));
+    const selP = $('yPerson'), keepP = selP.value || store.get('yPerson', '');
+    selP.innerHTML = people.map(n => `<option value="${esc(n)}">${esc(n === me ? n + '（我）' : n)}</option>`).join('');
+    if ([...selP.options].some(o => o.value === keepP)) selP.value = keepP;
+    const n = selP.value;
+    const pr = yp.months.map(m => ({ m, r: m.rows.find(r => r.name === n) })).filter(x => x.r);
+    const bestFin = pr.length > 1 ? Math.max(...pr.map(x => x.r.fin || 0)) : null;
+    const s = ySum(pr.map(x => x.r));
+    $('yPersonTable').innerHTML = n ? pHead('工作月') + pr.map(({ m, r }) => `<tr><td>${m.ym}</td>${pCells(r, m.total, bestFin != null && r.fin === bestFin)}</tr>`).join('') +
+      `<tr class="tot"><td>合計（${pr.length} 個月）</td><td></td><td></td><td></td><td></td>${YCOLS.map(([, k, f]) => `<td>${f(s[k])}</td>`).join('')}<td></td></tr>` +
+      `<tr class="tot"><td>每月平均</td><td></td><td></td><td></td><td></td>${YCOLS.map(([, k]) => `<td>${F1(pr.length ? s[k] / pr.length : null)}</td>`).join('')}<td></td></tr>` : '';
+  }
+  $('yMonth').addEventListener('change', () => { store.set('yMonth', $('yMonth').value); renderYear(); });
+  $('yPerson').addEventListener('change', () => { store.set('yPerson', $('yPerson').value); renderYear(); });
+  [['cpYG', 'yGroup', 'cpYGMsg', () => '我這組各工作月業績'], ['cpYM', 'yMonthTable', 'cpYMMsg', () => `${$('yMonth').value} 每個人業績`], ['cpYP', 'yPersonTable', 'cpYPMsg', () => `${$('yPerson').value} 各工作月業績`]].forEach(([b, t, msg, title]) => $(b).addEventListener('click', async () => {
+    const { html, text } = mailTable($(t));
+    const head = `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">${esc(title())}</p>`;
+    $(msg).innerHTML = (await copyRich(head + html, title() + '\r\n' + text)) ? '<span class="ok">✔ 已複製，到 Outlook 按 Ctrl+V 貼上</span>' : '<span class="err">✖ 複製失敗</span>';
+  }));
+  setTimeout(renderYear, 0);
 
   // ---------- 側聽紀錄表 ----------
   const SIDE_TPL = Uint8Array.from(atob(window.SIDE_B64), c => c.charCodeAt(0)).buffer;
