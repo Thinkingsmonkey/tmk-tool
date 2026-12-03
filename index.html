@@ -86,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 12:10</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 12:38</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1434,13 +1434,14 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
       const t = sheetPrintTable(wb.worksheets[0], 29, 14); // 列印範圍 A1:N29（照原檔）
       const z = Math.min(P.scale, availW / t.W, availH / t.H);
-      pages.push(`<div class="pg" style="zoom:${z.toFixed(4)}">${t.html}</div>`);
+      pages.push(`<div class="pg"><div style="zoom:${z.toFixed(4)}">${t.html}</div></div>`);
     }
     return `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || '側聽紀錄表')}</title><style>
-@page { size: A4 landscape; margin: ${P.tb}in ${P.lr}in; }
+/* 紙張邊界設 0：瀏覽器就沒有地方印頁首頁尾（網址、日期），預設就不會印出網址；原本的邊界改用 .pg 的 padding */
+@page { size: A4 landscape; margin: 0; }
 html, body { margin: 0; background: #fff; color: #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.pg { page-break-after: always; break-after: page; }
+.pg { box-sizing: border-box; width: ${P.wMm}mm; height: ${P.hMm - 0.5}mm; padding: ${P.tb}in ${P.lr}in; overflow: hidden; page-break-after: always; break-after: page; }
 .pg:last-child { page-break-after: auto; break-after: auto; }
 table { table-layout: fixed; border-collapse: collapse; font-family: "新細明體", PMingLiU, serif; font-size: 12pt; }
 td { padding: 0 2px; overflow: visible; line-height: 1.15; }
