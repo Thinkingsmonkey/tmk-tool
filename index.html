@@ -86,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 08:16</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 09:13</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1675,7 +1675,7 @@ td > div { line-height: inherit; }
     const cell = forMail ? `border:1px solid #999;padding:3px 8px;${F}white-space:nowrap;` : '';
     const act = r.rows.filter(x => !x.excluded);
     const n = act.length, jjR = act.filter(x => x.jjReach).length, netR = act.filter(x => x.netReach).length;
-    const day = r.todayN ? `${r.month.ym} 工　今天第 <b>${r.todayN}</b> 天／共 ${r.total} 天（剩 ${dayWord(r.daysLeft)}，含今天；${Core.rocDot(Core.parseYmd(String(r.month.end)))} 核實到下午四點，算半天）` : `${r.month.ym} 工已結束（共 ${r.total} 天）`;
+    const day = r.todayN ? `${r.month.ym} 工　<span style="color:#ff0000;background:#ffff00;font-weight:bold">今天第 ${r.todayN} 天</span>／共 ${r.total} 天（剩 ${dayWord(r.daysLeft)}，含今天；${Core.rocDot(Core.parseYmd(String(r.month.end)))} 核實到下午四點，算半天）` : `${r.month.ym} 工已結束（共 ${r.total} 天）`;
     const yd = act.filter(x => x.yN).sort((a, b) => b.yP - a.yP);
     const ydTxt = yd.length ? yd.map(x => `${esc(x.name)} ${x.yN} 件 ${fmtP(x.yP)}P`).join('、') + `　合計 ${yd.reduce((t, x) => t + x.yN, 0)} 件 ${fmtP(yd.reduce((t, x) => t + x.yP, 0))}P` : '（昨天沒有進件）';
     const bg = { red: '#f8d7da', yellow: '#fff2cc', green: '' };
