@@ -86,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 09:13</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 09:18</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -145,7 +145,7 @@
 
   <section id="emOut" class="card hidden">
     <h2>⑤ 進件 EMAIL</h2>
-    <div class="note">從同一份「壽險促成審核作業」挑 9 欄，全部的列、順序照原檔（不受 ③ 打勾移除影響）。按「複製表格」後，到 Outlook 信件裡按 Ctrl+V 貼上。</div>
+    <div class="note">從同一份「壽險促成審核作業」挑 9 欄，順序照原檔；③ 打勾移除的不會列出。按「複製表格」後，到 Outlook 信件裡按 Ctrl+V 貼上。</div>
     <div class="row" style="margin-top:12px">
       <button id="cpEm">複製表格（貼到 Outlook）</button>
       <span id="cpEmMsg" class="note"></span>
@@ -898,6 +898,7 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
   // 以檔案裡的促成日期為準（取最晚的一天）；檔案沒有案件時，用檔名的前一個上班日。
   function prevWorkday(d, cal) { const p = new Date(d); do { p.setDate(p.getDate() - 1); } while (!isWorkday(p, cal)); return p; }
   function auditDay(audit, cal) {
+    if (audit.day) return audit.day; // 已經算好的（③ 移除案件後，日期仍照原檔）
     const ds = (audit.cases || []).map(c => +c.促成日期).filter(n => n > 20000000);
     if (ds.length) return Math.max(...ds);
     return cal ? ymd(prevWorkday(parseYmd(String(audit.fileDate)), cal)) : +audit.fileDate;
@@ -1481,6 +1482,9 @@ td > div { line-height: inherit; }
   });
 
   let audit = null, kpi = null, perf = null;
+  // ③ 打勾移除的案件：⑤ ⑨ ⑦ ⑥ 都不算（日期仍照原檔判斷）
+  const keptCases = () => audit ? audit.cases.filter(x => !x.removed) : [];
+  const auditUse = () => audit && { ...audit, cases: keptCases(), day: Core.auditDay(audit, CAL) };
   const toInput = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const fromInput = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1581,7 +1585,7 @@ td > div { line-height: inherit; }
     $('preview').innerHTML = '<caption id="title"></caption><tr><th class="rmcol">移除</th><th>序號</th><th>受編\n或保單號碼</th><th>送件\n方式</th><th>客戶姓名</th><th>申辦項目</th><th>服務人員</th><th class="red">保費</th><th class="red">卡號</th><th>保代服簽收</th><th>退件簽收</th></tr>' +
       c.map((x, i) => `<tr class="${x.removed ? 'removed' : ''} ${x.dup ? 'dup' : ''}"><td class="rmcol"><input type="checkbox" data-i="${i}" ${x.removed ? 'checked' : ''}></td><td>${x.removed ? '—' : ++n}</td><td>${esc(x.受理編號)}</td><td>${esc(x.送件方式)}</td><td>${esc(x.客戶姓名)}</td><td>新契約</td><td>${esc(x.服務人員)}</td><td>${x.保費}</td><td>${esc(x.卡號)}</td><td></td><td></td></tr>`).join('');
     $('preview').querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
-      c[+cb.dataset.i].removed = cb.checked; $('dlMsg').textContent = ''; renderTable();
+      c[+cb.dataset.i].removed = cb.checked; $('dlMsg').textContent = ''; renderTable(); renderCall(); renderAm();
     }));
     updateTitle();
     renderEmail();
@@ -1665,7 +1669,7 @@ td > div { line-height: inherit; }
     renderQuoteLib();
   });
   function amData() {
-    const r = Core.morningReport(perf, audit, { cal: CAL, excluded: amExcl, levels: amLevels, goals: amOv.goals, hsRates: amOv.hsRates, cxRates: amOv.cxRates, hsRate: Number($('hsRate').value) / 100, cxRate: Number($('cxRate').value) / 100, perfMode: perfMode() });
+    const r = Core.morningReport(perf, auditUse(), { cal: CAL, excluded: amExcl, levels: amLevels, goals: amOv.goals, hsRates: amOv.hsRates, cxRates: amOv.cxRates, hsRate: Number($('hsRate').value) / 100, cxRate: Number($('cxRate').value) / 100, perfMode: perfMode() });
     r.quote = qCurrent(); // 畫面和複製都用同一句
     return r;
   }
@@ -1833,7 +1837,7 @@ td > div { line-height: inherit; }
     $('callNeed').textContent = miss.length ? `還要放入：${miss.join('、')}（前兩天看業績報表，最後一天看審核作業）` : '前兩天看業績報表，最後一天看審核作業（早上 09:30 前業績報表還沒更新到昨天）';
     $('callBody').classList.toggle('hidden', !!miss.length);
     if (miss.length) return;
-    const r = Core.listenCall(perf, audit, { cal: CAL, excluded: callExcl, perfMode: perfMode() });
+    const r = Core.listenCall(perf, auditUse(), { cal: CAL, excluded: callExcl, perfMode: perfMode() });
     $('cpCallMsg').textContent = '';
     $('callText').innerHTML = `<span style="background:${CALL_BG};padding:2px 4px">${esc(r.text)}</span>`;
     $('callWarn').innerHTML = r.warn.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
@@ -1877,7 +1881,7 @@ td > div { line-height: inherit; }
   const JJ_KEY = ['受理編號', '送件方式', '服務人員', '專案名稱', '客戶姓名', '專案代碼', '產品代碼', '產品名稱', '保額', '投保年齡', '主約保費', '業績FYP'];
   $('cpJj').addEventListener('click', async () => {
     if (!audit) return;
-    const head = $('jjHead').checked, rows = audit.cases.map(x => JJ_KEY.map(k => x[k] ?? ''));
+    const head = $('jjHead').checked, rows = keptCases().map(x => JJ_KEY.map(k => x[k] ?? ''));
     // 受理編號、代碼用文字格式（mso-number-format），貼到 Excel 不會被轉成數字、掉前面的 0
     // 格式照進件表原本的列：細框線、新細明體 10pt
     const cell = 'border:.5pt solid windowtext;font-family:新細明體,PMingLiU,serif;font-size:10pt;vertical-align:middle;';
@@ -1895,24 +1899,25 @@ td > div { line-height: inherit; }
     const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;white-space:nowrap;';
     return `<table style="border-collapse:collapse;margin:0;width:auto"><tr>` +
       EM_HEAD.map(h => `<th style="${cell}font-weight:bold;text-align:center;background:#fff">${h}</th>`).join('') + '</tr>' +
-      audit.cases.map(x => '<tr>' + EM_KEY.map(k => `<td style="${cell}text-align:${typeof x[k] === 'number' ? 'right' : 'left'}">${esc(x[k] ?? '')}</td>`).join('') + '</tr>').join('') + '</table>';
+      keptCases().map(x => '<tr>' + EM_KEY.map(k => `<td style="${cell}text-align:${typeof x[k] === 'number' ? 'right' : 'left'}">${esc(x[k] ?? '')}</td>`).join('') + '</tr>').join('') + '</table>';
   }
   function renderEmail() {
     $('emOut').classList.remove('hidden');
     $('jjOut').classList.remove('hidden');
     $('cpEmMsg').textContent = ''; $('cpJjMsg').textContent = '';
-    $('emWarn').innerHTML = `<div>共 <b>${audit.cases.length}</b> 筆</div>`;
+    const rmN = audit.cases.length - keptCases().length;
+    $('emWarn').innerHTML = `<div>共 <b>${keptCases().length}</b> 筆${rmN ? `（③ 移除的 ${rmN} 筆不列）` : ''}</div>`;
     $('emTable').innerHTML = emailTableHtml();
   }
   // 複製：選取畫面外的一份表格再複製，貼到 Outlook 會保留框線和字型
   $('cpEm').addEventListener('click', async () => {
     if (!audit) return;
-    const done = () => { $('cpEmMsg').innerHTML = `<span class="ok">✔ 已複製 ${audit.cases.length} 筆，到 Outlook 信件裡按 Ctrl+V 貼上</span>`; };
+    const done = () => { $('cpEmMsg').innerHTML = `<span class="ok">✔ 已複製 ${keptCases().length} 筆，到 Outlook 信件裡按 Ctrl+V 貼上</span>`; };
     // 新方法：Clipboard API（同時放 HTML 和純文字）
     try {
       if (navigator.clipboard && window.ClipboardItem) {
         const html = `<html><body>${emailTableHtml()}</body></html>`;
-        const text = [EM_HEAD.join('\t'), ...audit.cases.map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n');
+        const text = [EM_HEAD.join('\t'), ...keptCases().map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n');
         await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
         return done();
       }
@@ -2235,7 +2240,7 @@ td > div { line-height: inherit; }
         parts.push({ name: '早上報表', html, text: box.innerText, quote: ar.quote });
       } catch (e) { skip.push('早上報表（' + e.message + '）'); }
     } else skip.push('早上報表（要有業績報表）');
-    if (audit) parts.push({ name: '進件 EMAIL', html: emailTableHtml(), text: [EM_HEAD.join('\t'), ...audit.cases.map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n') });
+    if (audit) parts.push({ name: '進件 EMAIL', html: emailTableHtml(), text: [EM_HEAD.join('\t'), ...keptCases().map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n') });
     else skip.push('進件 EMAIL（要有審核作業）');
     if (kpi) { const k = kpiTableHtml(); parts.push({ name: '通時表格', html: k.html, text: k.text }); }
     else skip.push('通時表格（要有 KPI 檔）');
