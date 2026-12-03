@@ -86,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 09:18</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 11:47</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -113,7 +113,7 @@
 
   <section class="card">
     <h2>② 放入今天的檔案</h2>
-    <div id="drop">把「壽險促成審核作業_日期.xls」「(效能)KPI活動績效統計表_日期.xls」「保險業績(舉績、預估核實)報表.xlsx」拖到這裡（可一次多個），或點這裡選檔案
+    <div id="drop">把「壽險促成審核作業_日期.xls」「(效能)KPI活動績效統計表_日期.xls」「保險業績(舉績、預估核實)報表.xlsx」「保險未開發名單筆數報表.xlsx」拖到這裡（可一次多個），或點這裡選檔案
       <input id="file" type="file" accept=".xls,.xlsx" multiple class="hidden">
     </div>
     <div id="fileMsg" class="msg"></div>
@@ -162,6 +162,17 @@
       <label class="note"><input type="checkbox" id="jjHead"> 含標題列</label>
       <span id="cpJjMsg" class="note"></span>
     </div>
+  </section>
+
+  <section id="udOut" class="card hidden">
+    <h2>⑩ 未開發名單（專員未撥打）</h2>
+    <div class="note">從「保險未開發名單筆數報表」只挑群組名稱是 ① 業務襄理的列，6 欄、順序照原檔。按「複製表格」後到 Outlook 或 Excel 按 Ctrl+V 貼上。</div>
+    <div class="row" style="margin-top:12px">
+      <button id="cpUd">複製表格</button>
+      <span id="cpUdMsg" class="note"></span>
+    </div>
+    <div id="udWarn" class="msg"></div>
+    <div id="udTable" style="overflow-x:auto;margin-top:8px"></div>
   </section>
 
   <section id="amOut" class="card hidden">
@@ -436,6 +447,8 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     { key: 'kpi', label: 'KPI活動績效統計表', re: /^[(（]效能[)）]KPI活動績效統計表_(\d{8})/ },
     // 保險業績(舉績、預估核實)報表115.11.xlsx：檔名只有民國年.月，date 給 '11511'
     { key: 'perf', label: '保險業績報表', re: /^保險業績.*報表(\d{3}\.\d{1,2})?/ },
+    // 保險未開發名單筆數報表 115.12.03.xlsx
+    { key: 'undev', label: '保險未開發名單筆數報表', re: /^保險未開發名單筆數報表\s*(\d{3}\.\d{1,2}\.\d{1,2})?/ },
   ];
   function identifyFile(name) {
     for (const t of FILE_TYPES) { const m = name.match(t.re); if (m) return { type: t.key, label: t.label, date: m[1] }; }
@@ -840,6 +853,24 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
 
   // ---------- 讀 A：保險業績報表 → 每人每天的舉績件數 ----------
   // 只讀「業績速報…」那張表（檔案很大，其他表不讀）。第 2 列從「副理」右邊開始，每 3 欄一天（件數、FYP、ANP），日期在第 2 列。
+  // ---------- 讀：保險未開發名單筆數報表（只取群組名稱＝襄理的列，6 欄） ----------
+  const UNDEV_HEAD = ['群組代碼', '群組名稱', '專案代碼', '專案名稱', '強制回收倒數天數', '專員未撥打筆數'];
+  function parseUndev(arrayBuffer, manager) {
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    for (const sn of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+      const hr = rows.findIndex(r => r.some(v => String(v).trim() === '群組名稱') && r.some(v => String(v).trim() === '專員未撥打筆數'));
+      if (hr < 0) continue;
+      const head = rows[hr].map(v => String(v).trim()), ci = UNDEV_HEAD.map(h => head.indexOf(h));
+      const miss = UNDEV_HEAD.filter((h, i) => ci[i] < 0);
+      if (miss.length) throw new Error('找不到欄位：' + miss.join('、'));
+      const all = rows.slice(hr + 1).filter(r => String(r[ci[0]]).trim() || String(r[ci[1]]).trim());
+      const mine = all.filter(r => String(r[ci[1]]).trim() === String(manager).trim()).map(r => ci.map(c => r[c]));
+      return { sheet: sn, total: all.length, rows: mine };
+    }
+    throw new Error('找不到「群組名稱／專員未撥打筆數」表頭，請確認是不是保險未開發名單筆數報表');
+  }
+
   function parsePerf(arrayBuffer, manager) {
     const names = XLSX.read(arrayBuffer, { type: 'array', bookSheets: true }).SheetNames;
     const sn = names.find(n => /^業績速報/.test(n));
@@ -1419,7 +1450,7 @@ td > div { line-height: inherit; }
 
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -1481,7 +1512,7 @@ td > div { line-height: inherit; }
     location.reload();
   });
 
-  let audit = null, kpi = null, perf = null;
+  let audit = null, kpi = null, perf = null, undev = null;
   // ③ 打勾移除的案件：⑤ ⑨ ⑦ ⑥ 都不算（日期仍照原檔判斷）
   const keptCases = () => audit ? audit.cases.filter(x => !x.removed) : [];
   const auditUse = () => audit && { ...audit, cases: keptCases(), day: Core.auditDay(audit, CAL) };
@@ -1501,7 +1532,7 @@ td > div { line-height: inherit; }
     notes = [];
     for (const f of files) {
       const id = Core.identifyFile(f.name);
-      if (!id) { notes.push(`<div class="warn">⚠ 不認得「${esc(f.name)}」，已略過（檔名開頭要是「壽險促成審核作業_日期」、「(效能)KPI活動績效統計表_日期」或「保險業績…報表」）</div>`); continue; }
+      if (!id) { notes.push(`<div class="warn">⚠ 不認得「${esc(f.name)}」，已略過（檔名開頭要是「壽險促成審核作業_日期」、「(效能)KPI活動績效統計表_日期」、「保險業績…報表」或「保險未開發名單筆數報表」）</div>`); continue; }
       try {
         // 同類檔案再放一次就取代舊的
         if (id.type === 'audit') audit = { ...Core.parseAudit(await f.arrayBuffer()), fileDate: id.date, fileName: f.name };
@@ -1517,6 +1548,10 @@ td > div { line-height: inherit; }
           perf = { ...Core.parsePerf(await f.arrayBuffer(), team().manager), fileName: f.name };
           store.set('members', JSON.stringify(perf.people.map(p => p.name)));
         }
+        if (id.type === 'undev') {
+          if (!team().manager) throw new Error('請先在 ① 基本設定填「業務襄理」（你的名字），工具才知道要挑哪一組');
+          undev = { ...Core.parseUndev(await f.arrayBuffer(), team().manager), fileName: f.name };
+        }
       } catch (err) { notes.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
     }
     $('file').value = ''; // 讓同一個檔案移除後還能再選一次
@@ -1530,9 +1565,13 @@ td > div { line-height: inherit; }
       ? `<div class="file"><span class="ok">✔ ${esc(kpi.fileName)}：讀到 ${kpiPeople().length} 位組員（襄理不列）</span><button class="rm" id="rmKpi">✕ 移除</button></div>`
       : '') + (perf
       ? `<div class="file"><span class="ok">✔ ${esc(perf.fileName)}：讀到 ${perf.people.length} 位組員、每日舉績到 ${Core.rocDot(Core.parseYmd(String(perf.dates[perf.dates.length - 1])))}</span><button class="rm" id="rmPerf">✕ 移除</button></div>`
+      : '') + (undev
+      ? `<div class="file"><span class="ok">✔ ${esc(undev.fileName)}：全部 ${undev.total} 列，你這組 ${undev.rows.length} 列</span><button class="rm" id="rmUndev">✕ 移除</button></div>`
       : '');
     $('fileMsg').innerHTML = list + notes.join('');
     if (perf) $('rmPerf').addEventListener('click', () => { perf = null; notes = []; render(); });
+    if (undev) $('rmUndev').addEventListener('click', () => { undev = null; notes = []; render(); });
+    renderUndev();
     renderPerfMode();
     renderHist();
     renderCall();
@@ -1889,6 +1928,26 @@ td > div { line-height: inherit; }
     const html = '<table style="border-collapse:collapse">' + (head ? '<tr>' + JJ_HEAD.map(h => `<td style="${cell}font-weight:bold;text-align:center">${h}</td>`).join('') + '</tr>' : '') + rows.map(r => '<tr>' + r.map(td).join('') + '</tr>').join('') + '</table>';
     const text = [...(head ? [JJ_HEAD] : []), ...rows].map(r => r.join('\t')).join('\r\n');
     $('cpJjMsg').innerHTML = (await copyRich(html, text)) ? `<span class="ok">✔ 已複製 ${rows.length} 筆（12 欄${head ? '，含標題列' : ''}），到進件表點好位置按 Ctrl+V 貼上</span>` : '<span class="err">✖ 複製失敗</span>';
+  });
+
+  // ⑩ 未開發名單：保險未開發名單筆數報表，群組名稱＝襄理的列、6 欄（含標題），貼到 Outlook／Excel 都可以
+  function undevTableHtml() {
+    const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;white-space:nowrap;';
+    return `<table style="border-collapse:collapse;margin:0;width:auto"><tr>` +
+      Core.UNDEV_HEAD.map(h => `<th style="${cell}font-weight:bold;text-align:center;background:#fff">${h}</th>`).join('') + '</tr>' +
+      undev.rows.map(r => '<tr>' + r.map((v, i) => `<td style="${cell}text-align:${i === 0 || i === 1 || typeof v === 'number' ? 'center' : 'left'}${i === 2 ? ';mso-number-format:\\@' : ''}">${esc(v)}</td>`).join('') + '</tr>').join('') + '</table>';
+  }
+  function renderUndev() {
+    $('udOut').classList.toggle('hidden', !undev);
+    if (!undev) return;
+    $('cpUdMsg').textContent = '';
+    $('udWarn').innerHTML = undev.rows.length ? `<div>你這組共 <b>${undev.rows.length}</b> 列</div>` : `<div class="warn">⚠ 檔案裡沒有群組名稱是「${esc(team().manager)}」的列</div>`;
+    $('udTable').innerHTML = undev.rows.length ? undevTableHtml() : '';
+  }
+  $('cpUd').addEventListener('click', async () => {
+    if (!undev || !undev.rows.length) return;
+    const text = [Core.UNDEV_HEAD, ...undev.rows].map(r => r.join('\t')).join('\r\n');
+    $('cpUdMsg').innerHTML = (await copyRich(undevTableHtml(), text)) ? `<span class="ok">✔ 已複製 ${undev.rows.length} 列，按 Ctrl+V 貼上</span>` : '<span class="err">✖ 複製失敗</span>';
   });
 
   // ⑤ 進件 EMAIL：照 進件EMAILC.xls，原檔全部的列、9 欄；畫面上的表格就是複製出去的樣子
