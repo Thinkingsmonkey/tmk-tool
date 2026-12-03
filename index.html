@@ -86,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 11:51</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 12:10</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1931,6 +1931,12 @@ td > div { line-height: inherit; }
   });
 
   // ⑩ 未開發名單：保險未開發名單筆數報表，群組名稱＝襄理的列、6 欄（含標題），貼到 Outlook／Excel 都可以
+  // 複製用：開頭一行「🔺名單到期日提醒」＋表格（⑩ 複製和總複製都用這個）
+  const UD_TITLE = '🔺名單到期日提醒';
+  const undevCopy = () => ({
+    html: `<div style="font-family:新細明體,PMingLiU,serif;font-weight:bold;margin:0 0 4px">${UD_TITLE}</div>` + undevTableHtml(),
+    text: UD_TITLE + '\r\n' + [Core.UNDEV_HEAD, ...undev.rows].map(r => r.join('\t')).join('\r\n'),
+  });
   function undevTableHtml() {
     const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;white-space:nowrap;';
     return `<table style="border-collapse:collapse;margin:0;width:auto"><tr>` +
@@ -1942,12 +1948,12 @@ td > div { line-height: inherit; }
     if (!undev) return;
     $('cpUdMsg').textContent = '';
     $('udWarn').innerHTML = undev.rows.length ? `<div>你這組共 <b>${undev.rows.length}</b> 列</div>` : `<div class="warn">⚠ 檔案裡沒有群組名稱是「${esc(team().manager)}」的列</div>`;
-    $('udTable').innerHTML = undev.rows.length ? undevTableHtml() : '';
+    $('udTable').innerHTML = undev.rows.length ? undevCopy().html : '';
   }
   $('cpUd').addEventListener('click', async () => {
     if (!undev || !undev.rows.length) return;
-    const text = [Core.UNDEV_HEAD, ...undev.rows].map(r => r.join('\t')).join('\r\n');
-    $('cpUdMsg').innerHTML = (await copyRich(undevTableHtml(), text)) ? `<span class="ok">✔ 已複製 ${undev.rows.length} 列，按 Ctrl+V 貼上</span>` : '<span class="err">✖ 複製失敗</span>';
+    const c = undevCopy();
+    $('cpUdMsg').innerHTML = (await copyRich(c.html, c.text)) ? `<span class="ok">✔ 已複製 ${undev.rows.length} 列，按 Ctrl+V 貼上</span>` : '<span class="err">✖ 複製失敗</span>';
   });
 
   // ⑤ 進件 EMAIL：照 進件EMAILC.xls，原檔全部的列、9 欄；畫面上的表格就是複製出去的樣子
@@ -2289,7 +2295,7 @@ td > div { line-height: inherit; }
   $('cpAll').addEventListener('click', async () => {
     const parts = [], skip = [];
     // 開頭文字之後：⑩ 未開發名單
-    if (undev && undev.rows.length) parts.push({ name: '未開發名單', html: undevTableHtml(), text: [Core.UNDEV_HEAD, ...undev.rows].map(r => r.join('\t')).join('\r\n') });
+    if (undev && undev.rows.length) parts.push({ name: '未開發名單', ...undevCopy() });
     else skip.push(undev ? '未開發名單（檔案裡沒有你這組）' : '未開發名單（要有保險未開發名單筆數報表）');
     const callReady = audit && perf && $('callOut').dataset.text;
     if (callReady) {
