@@ -70,6 +70,9 @@
   .sw { display:inline-block; min-width:5.5em; padding:0 6px; border:1px solid #bbb; text-align:center; margin-right:6px; }
   button.light { background:#fff; color: var(--accent); border:1px solid var(--accent); padding: 6px 16px; }
   button.light.on { background: var(--accent); color:#fff; } /* 目前選的那個 */
+  #qTable td { white-space: normal; text-align: left; }
+  #qTable td.n { text-align: center; white-space: nowrap; }
+  #qTable tr.on td { background: #fff2cc; font-weight: bold; }
   #histOut h3 { font-size: 19px; margin: 22px 0 4px; }
   #histOut select { font: inherit; padding: 4px 8px; }
   td.best { background:#d9f2df; font-weight:bold; }   /* 個人最好的月 */
@@ -83,7 +86,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.02 22:41</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 08:16</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -168,6 +171,18 @@
       <details id="amRuleBox" class="rulebox" open>
         <summary>規則（點這裡展開／收合）</summary>
         <div id="amRule"></div>
+      </details>
+      <details id="quoteBox" class="rulebox">
+        <summary id="quoteSum">金句庫</summary>
+        <div class="note">每天自動挑一句「用過最少次」的（同樣少就隨機），按「換一句」再隨機換；想指定就在下面按「用這句」。使用次數＝複製給組員時算一次（同一天同一句只算一次）。</div>
+        <div class="row" style="margin-top:8px">
+          <input id="qText" type="text" placeholder="新增金句" style="flex:1;min-width:260px">
+          <input id="qWho" type="text" placeholder="出處（可空白）" style="width:160px">
+          <button class="light" type="button" id="qAdd">新增</button>
+          <input id="qFind" type="text" placeholder="搜尋" style="width:140px">
+          <span id="qMsg" class="note"></span>
+        </div>
+        <div style="max-height:420px;overflow:auto;margin-top:8px"><table id="qTable" style="margin-top:0"></table></div>
       </details>
       <div class="row">
         <label>全組核實率 <input id="hsRate" type="number" min="1" max="100" step="1" style="width:80px;font:inherit"> %</label>
@@ -1040,7 +1055,96 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     ['電話接通的前十秒，決定客戶要不要繼續聽下去。開場白值得你每天練習。', '電銷實戰經驗'],
     ['笑著講電話，客戶聽得出你的笑容；你的情緒，會透過聲音傳到另一端。', '電銷實戰經驗'],
     ['保險不是硬賣出去的，是客戶信任你之後，自己決定要買的。', '業務界常說的話'],
-    ['今天撥出去的每一通電話，都是在為月底的業績存款。', '業務界常說的話'],
+    ['今天撥出去的每一通電話，都是在為月底的業績存款。', '業務界常說的話'],    // ---- 2026-12-03 加：名人名言（意譯；出處依常見說法，有些有爭議的寫「常被認為是」） ----
+    ['你不必很厲害才能開始，但你必須開始，才會變得很厲害。', '金克拉'],
+    ['不論你覺得自己做得到，還是做不到，你都是對的。', '亨利・福特'],
+    ['千里之行，始於足下。', '老子'],
+    ['不積跬步，無以至千里；不積小流，無以成江海。', '荀子'],
+    ['沒有出手的球，百分之百不會進。', '韋恩・格雷茨基'],
+    ['我們反覆做的事，造就了我們。卓越不是一次的行為，而是習慣。', '威爾・杜蘭（詮釋亞里斯多德）'],
+    ['開始的方法，就是停止空談，動手去做。', '華特・迪士尼'],
+    ['成功沒有祕訣，它是準備、努力，以及從失敗中學習的結果。', '柯林・鮑爾'],
+    ['我不怕練過一萬種踢法的人，我怕的是一種踢法練了一萬次的人。', '李小龍'],
+    ['天下事，因為困難而放棄的只有一成，因為懶惰而放棄的有九成。', '曾國藩（意譯）'],
+    ['一勤天下無難事。', '王永慶常說的話'],
+    ['被拒絕，才是銷售真正的開始。', '常被認為是原一平'],
+    ['每一位客戶的背後，大約站著 250 個人；對一個人好，就是對 250 個人好。', '喬・吉拉德'],
+    ['真心對別人感興趣，比想辦法讓別人對你感興趣，更容易交到朋友。', '戴爾・卡內基（意譯）'],
+    ['成功不是終點，失敗也不是末日，真正重要的是繼續往前的勇氣。', '常被認為是邱吉爾'],
+    ['重要的不是把行程排滿，而是先把重要的事排進行程。', '史蒂芬・柯維'],
+    ['做出好成績唯一的方法，就是喜歡你正在做的事。', '史蒂夫・賈伯斯（意譯）'],
+    ['心裡想得到、而且真的相信的事，就有辦法做到。', '拿破崙・希爾'],
+    // ---- 2026-12-03 加：業務心法（自編，主題參考網路上的業務激勵語錄） ----
+    ['業績不是等來的，是一通一通撥出來的。', '業務心法'],
+    ['今天多撥的那十通，就是月底多出來的那一件。', '業務心法'],
+    ['先求有，再求好；先把電話撥出去，再慢慢把話講漂亮。', '業務心法'],
+    ['動作會帶動心情。不想打的時候，先撥第一通就對了。', '業務心法'],
+    ['名單不會自己變成客戶，是你的聲音讓它變成客戶。', '業務心法'],
+    ['上午的第一個小時最值錢，先把最重要的電話打完。', '業務心法'],
+    ['不要等狀態好才開始，開始了，狀態就會來。', '業務心法'],
+    ['每天進步一點點，一個月後就會看見不一樣的自己。', '業務心法'],
+    ['量變帶來質變：通數夠了，手感自然就來。', '業務心法'],
+    ['把今天該做的事做完，就是給明天最好的禮物。', '業務心法'],
+    ['拒絕不是終點，只是告訴你：這次的時機不對。', '業務心法'],
+    ['客戶說「不要」，常常只是「現在還不夠了解」。', '業務心法'],
+    ['被掛電話不用難過，下一通可能就是今天的貴人。', '業務心法'],
+    ['每一次被拒絕，都是在幫你篩掉不適合的名單。', '業務心法'],
+    ['拒絕是業務的日常，能笑著撥下一通，才是真本事。', '業務心法'],
+    ['你不會因為一通被拒絕的電話失敗，只會因為不再撥電話而失敗。', '業務心法'],
+    ['把「不」當成數字遊戲：撥得夠多，「好」就會出現。', '業務心法'],
+    ['心情可以低落三秒鐘，第四秒就撥下一通。', '業務心法'],
+    ['客戶聽不到你的臉，但聽得到你的笑容。', '業務心法'],
+    ['語速放慢一點，客戶就多聽懂一點，也多信任一點。', '業務心法'],
+    ['好的開場白，是讓客戶願意多聽你三十秒。', '業務心法'],
+    ['多問一句、少講一句，客戶會告訴你他真正需要什麼。', '業務心法'],
+    ['話術要練到不像話術，客戶才會覺得你是在跟他聊天。', '業務心法'],
+    ['聽懂客戶的擔心，比說服客戶更重要。', '業務心法'],
+    ['真誠是最好的話術，客戶分得出誰是真的為他著想。', '業務心法'],
+    ['專業讓客戶放心，熱情讓客戶願意聽下去。', '業務心法'],
+    ['把每一通電話都當作第一通，熱情就不會被消耗掉。', '業務心法'],
+    ['客戶買的不只是保單，是你給他的安心。', '業務心法'],
+    ['保險是一份承諾：今天你認真說明，明天客戶才會安心。', '業務心法'],
+    ['信任是一點一滴累積的，成交只是信任滿了之後的結果。', '業務心法'],
+    ['客戶記得的不是你講了多少，而是你讓他感覺多好。', '業務心法'],
+    ['幫客戶把事情想清楚，比急著要他做決定更有用。', '業務心法'],
+    ['自信來自準備：準備越充分，電話越好打。', '業務心法'],
+    ['你相信自己的商品，客戶才會相信你。', '業務心法'],
+    ['低潮的時候，回頭看看自己已經走了多遠。', '業務心法'],
+    ['業績有起伏很正常，重要的是不停下來。', '業務心法'],
+    ['今天的努力不一定今天看到結果，但一定不會白費。', '業務心法'],
+    ['和昨天的自己比，不要和別人的運氣比。', '業務心法'],
+    ['抱怨不會讓業績變好，撥電話會。', '業務心法'],
+    ['把注意力放在你能控制的事：通數、通時、態度。', '業務心法'],
+    ['累的時候可以休息，但不要放棄。', '業務心法'],
+    ['好心情是自己給的：先對自己說一聲加油。', '業務心法'],
+    ['堅持本身就是一種天分，而且每個人都能擁有。', '業務心法'],
+    ['你現在的每一通電話，都是在替未來的自己鋪路。', '業務心法'],
+    ['目標寫下來，就不只是想法，而是計畫。', '業務心法'],
+    ['把大目標拆小：今天要幾件、上午要幾通，就清楚了。', '業務心法'],
+    ['月初拚的是速度，月中拚的是穩定，月底拚的是意志。', '業務心法'],
+    ['月底不是結束，是你證明自己的時候。', '業務心法'],
+    ['離目標越近，越不能鬆手；最後一哩路最重要。', '業務心法'],
+    ['還沒到最後一天，就還有機會。', '業務心法'],
+    ['每天都把進度追上一點，月底就不用拚命追趕。', '業務心法'],
+    ['達標不是運氣，是每天都按照計畫做到的結果。', '業務心法'],
+    ['有目標的人在奔跑，沒有目標的人在流浪。', '業務心法'],
+    ['今天的進度，決定了明天的心情。', '業務心法'],
+    ['成交的那一刻很短，準備的過程很長，兩個都值得。', '業務心法'],
+    ['每一位老客戶，都曾經是一通陌生的電話。', '業務心法'],
+    ['把客戶當朋友，生意就會越做越長久。', '業務心法'],
+    ['追蹤是成交的一半：很多「再想想」，只差你再打一次。', '業務心法'],
+    ['答應客戶的事，再小都要做到。', '業務心法'],
+    ['每一次和客戶的對話，都是在練習成為更好的業務。', '業務心法'],
+    ['學會一種新說法，就多一把打開客戶心門的鑰匙。', '業務心法'],
+    ['錄音是最好的老師：聽聽自己，才知道哪裡可以更好。', '業務心法'],
+    ['越忙越要把基本功做好：開場、問需求、說明、促成。', '業務心法'],
+    ['機會不會等人準備好，準備好的人才抓得住機會。', '業務心法'],
+    ['最難的永遠是拿起電話的那一刻，之後就簡單了。', '業務心法'],
+    ['相信累積的力量：今天的一小步，是明天的一大步。', '業務心法'],
+    ['努力不一定馬上有回報，但放棄一定沒有。', '業務心法'],
+    ['把每一天都當作業績的存款日，月底就會有可觀的利息。', '業務心法'],
+    ['做業務最大的成就，是客戶因為你而安心。', '業務心法'],
+    ['今天也許很難，但你比你想像的更有韌性。', '業務心法'],
   ];
   // skip：按「換一句」往後跳幾句（同一天固定，複製出去也是同一句）
   const quoteOf = (d, skip = 0) => { const [text, who] = QUOTES[(Math.abs(Math.floor(parseYmd(String(d)).getTime() / 86400e3)) + skip) % QUOTES.length]; return { text, who }; };
@@ -1313,7 +1417,7 @@ td > div { line-height: inherit; }
   }
 
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
-  G.Core = { quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
+  G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
     parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1516,10 +1620,53 @@ td > div { line-height: inherit; }
   // 金句「換一句」：記住今天跳了幾句（只記最近那一天）
   const amAlign = () => (['left', 'center', 'right'].includes(store.get('amAlign', '')) ? store.get('amAlign', '') : 'center');
   document.querySelectorAll('[data-align]').forEach(b => b.addEventListener('click', () => { store.set('amAlign', b.dataset.align); renderAm(); }));
-  const quoteSkips = () => { try { return JSON.parse(store.get('quoteSkip', '')) || {}; } catch (e) { return {}; } };
+  // 金句庫：內建＋自己新增的（tmk.quoteMine，只存在這台電腦）；使用次數 tmk.quoteUse；今天用哪句 tmk.quotePick
+  const qJ = (k, d) => { try { return JSON.parse(store.get(k, '')) || d; } catch (e) { return d; } };
+  const qToday = () => Core.ymd(new Date());
+  const qAll = () => [...Core.QUOTES.map(([text, who]) => ({ text, who, mine: false })), ...qJ('quoteMine', []).map(q => ({ text: q.text, who: q.who || '', mine: true }))];
+  function qRandom(except) {
+    const all = qAll(), u = qJ('quoteUse', {}), pool = all.length > 1 ? all.filter(q => q.text !== except) : all;
+    const min = Math.min(...pool.map(q => u[q.text] || 0)), c = pool.filter(q => (u[q.text] || 0) === min);
+    return c[Math.floor(Math.random() * c.length)];
+  }
+  const qSet = q => store.set('quotePick', JSON.stringify({ d: qToday(), text: q.text }));
+  function qCurrent() {
+    const p = qJ('quotePick', {}), q = p.d === qToday() && qAll().find(x => x.text === p.text);
+    if (q) return q;
+    const n = qRandom(null); qSet(n); return n;
+  }
+  // 複製給組員時算一次（同一天同一句只算一次）
+  function qMarkUsed(q) {
+    const d = qToday(), done = qJ('quoteUsedDay', {});
+    if (done.d === d && (done.texts || []).includes(q.text)) return;
+    const u = qJ('quoteUse', {}); u[q.text] = (u[q.text] || 0) + 1; store.set('quoteUse', JSON.stringify(u));
+    store.set('quoteUsedDay', JSON.stringify({ d, texts: [...(done.d === d ? done.texts || [] : []), q.text] }));
+    renderQuoteLib();
+  }
+  function renderQuoteLib() {
+    const all = qAll(), u = qJ('quoteUse', {}), cur = qCurrent(), f = $('qFind').value.trim();
+    $('quoteSum').textContent = `金句庫（${all.length} 句，點這裡展開／收合）`;
+    const list = all.filter(q => !f || q.text.includes(f) || q.who.includes(f));
+    $('qTable').innerHTML = '<tr><th>金句</th><th>出處</th><th>使用次數</th><th></th></tr>' + list.map(q => `<tr class="${q.text === cur.text ? 'on' : ''}"><td>${esc(q.text)}</td><td>${esc(q.who)}${q.mine ? '（自己加的）' : ''}</td><td class="n">${u[q.text] || 0}</td>` +
+      `<td class="n">${q.text === cur.text ? '今天這句' : `<button class="light" type="button" data-qpick="${esc(q.text)}">用這句</button>`}${q.mine ? ` <button class="rm" type="button" data-qdel="${esc(q.text)}">刪除</button>` : ''}</td></tr>`).join('');
+  }
+  $('qFind').addEventListener('input', renderQuoteLib);
+  $('qTable').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.qpick != null) { const q = qAll().find(x => x.text === b.dataset.qpick); if (q) { qSet(q); renderAm(); } }
+    if (b.dataset.qdel != null && confirm('要刪除這句自己加的金句嗎？')) { store.set('quoteMine', JSON.stringify(qJ('quoteMine', []).filter(x => x.text !== b.dataset.qdel))); renderAm(); }
+  });
+  $('qAdd').addEventListener('click', () => {
+    const text = $('qText').value.trim().replace(/^[「『"]|[」』"]$/g, ''), who = $('qWho').value.trim();
+    if (!text) { $('qMsg').textContent = '請先輸入金句'; return; }
+    if (qAll().some(q => q.text === text)) { $('qMsg').textContent = '庫裡已經有這句了'; return; }
+    store.set('quoteMine', JSON.stringify([...qJ('quoteMine', []), { text, who }]));
+    $('qText').value = ''; $('qWho').value = ''; $('qMsg').textContent = '已新增（只存在這台電腦，匯出設定會一起帶走）';
+    renderQuoteLib();
+  });
   function amData() {
     const r = Core.morningReport(perf, audit, { cal: CAL, excluded: amExcl, levels: amLevels, goals: amOv.goals, hsRates: amOv.hsRates, cxRates: amOv.cxRates, hsRate: Number($('hsRate').value) / 100, cxRate: Number($('cxRate').value) / 100, perfMode: perfMode() });
-    r.quote = Core.quoteOf(r.today, quoteSkips()[r.today] || 0); // 畫面和複製都用同一句
+    r.quote = qCurrent(); // 畫面和複製都用同一句
     return r;
   }
   // 給組員看的部分（畫面和複製共用）：金句、天數、職達人數、昨日戰報、進度表
@@ -1564,7 +1711,7 @@ td > div { line-height: inherit; }
     const P = forMail ? `<p style="margin:4px 0;${F}">` : '<div class="amday">';
     const Pe = forMail ? '</p>' : '</div>';
     const Q = `「${esc(r.quote.text)}」<span style="font-weight:normal;font-size:${forMail ? '11pt' : '17px'};color:#8a6d3b">　—— ${esc(r.quote.who)}</span>`;
-    return (forMail ? `<p style="margin:4px 0;${F}font-weight:bold;color:#8a4b00">${Q}</p>` : `<div class="amq">${Q}　<button class="light" type="button" id="quoteNext" title="這句不適合就換下一句；今天會記住換過的那句">換一句</button></div>`) +
+    return (forMail ? `<p style="margin:4px 0;${F}font-weight:bold;color:#8a4b00">${Q}</p>` : `<div class="amq">${Q}　<button class="light" type="button" id="quoteNext" title="隨機換一句（優先挑用得少的）；今天會記住換過的那句">換一句</button></div>`) +
       `${P}${day}${Pe}` +
       `${P}舉績職達 <b>${jjR}/${n}</b>　淨核實職達 <b>${netR}/${n}</b>（資料算到 ${Core.rocDot(Core.parseYmd(String(r.D)))}）${Pe}` +
       `${P}昨日戰報（${Core.rocDot(Core.parseYmd(String(r.D))).slice(4)}）：${ydTxt}${Pe}` +
@@ -1595,7 +1742,8 @@ td > div { line-height: inherit; }
     $('cpAmMsg').textContent = '';
     document.querySelectorAll('[data-align]').forEach(b => b.classList.toggle('on', b.dataset.align === amAlign()));
     $('amGroup').innerHTML = amGroupHtml(r, false);
-    $('quoteNext').addEventListener('click', () => { store.set('quoteSkip', JSON.stringify({ [r.today]: (quoteSkips()[r.today] || 0) + 1 })); renderAm(); });
+    $('quoteNext').addEventListener('click', () => { qSet(qRandom(r.quote.text)); renderAm(); });
+    renderQuoteLib();
     $('amGroup').querySelectorAll('[data-ax]').forEach(el => el.addEventListener('change', () => {
       const nm = el.dataset.ax; amExcl = amExcl.filter(x => x !== nm); if (el.checked) amExcl.push(nm);
       store.set('amExcl', JSON.stringify(amExcl)); renderAm();
@@ -1670,7 +1818,9 @@ td > div { line-height: inherit; }
     const r = amData();
     const html = amGroupHtml(r, true);
     const box = document.createElement('div'); box.innerHTML = html;
-    $('cpAmMsg').innerHTML = (await copyRich(html, box.innerText)) ? '<span class="ok">✔ 已複製，到 Outlook 按 Ctrl+V 貼上</span>' : '<span class="err">✖ 複製失敗</span>';
+    const ok = await copyRich(html, box.innerText);
+    if (ok) qMarkUsed(r.quote);
+    $('cpAmMsg').innerHTML = ok ? '<span class="ok">✔ 已複製，到 Outlook 按 Ctrl+V 貼上</span>' : '<span class="err">✖ 複製失敗</span>';
   });
 
   // ⑥ 聽 CALL 人員：要同時有「保險業績報表」（前兩天）和「審核作業」（最後一天）
@@ -2081,8 +2231,8 @@ td > div { line-height: inherit; }
     } else skip.push('聽 CALL 人員（要有業績報表和審核作業）');
     if (perf) {
       try {
-        const html = amGroupHtml(amData(), true), box = document.createElement('div'); box.innerHTML = html;
-        parts.push({ name: '早上報表', html, text: box.innerText });
+        const ar = amData(), html = amGroupHtml(ar, true), box = document.createElement('div'); box.innerHTML = html;
+        parts.push({ name: '早上報表', html, text: box.innerText, quote: ar.quote });
       } catch (e) { skip.push('早上報表（' + e.message + '）'); }
     } else skip.push('早上報表（要有業績報表）');
     if (audit) parts.push({ name: '進件 EMAIL', html: emailTableHtml(), text: [EM_HEAD.join('\t'), ...audit.cases.map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n') });
@@ -2095,6 +2245,7 @@ td > div { line-height: inherit; }
     const html = parts.map(p => `<div>${p.html}</div>`).join('<p style="margin:0">&nbsp;</p>');
     const text = parts.map(p => p.text).join('\r\n\r\n');
     const ok = await copyRich(html, text);
+    if (ok) parts.filter(p => p.quote).forEach(p => qMarkUsed(p.quote));
     $('cpAllMsg').innerHTML = ok
       ? `<span class="ok">✔ 已複製：${parts.map(p => p.name).join(' → ')}，到 Outlook 按 Ctrl+V 貼上</span>` + (skip.length ? `<div class="warn">ℹ 跳過：${esc(skip.join('、'))}</div>` : '')
       : '<span class="err">✖ 複製失敗，請改用各區塊自己的複製按鈕</span>';
