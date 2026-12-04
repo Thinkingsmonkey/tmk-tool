@@ -87,7 +87,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.03 20:37</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.04 17:17</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -174,6 +174,24 @@
     </div>
     <div id="udWarn" class="msg"></div>
     <div id="udTable" style="overflow-x:auto;margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>⑫ 名單促成率</h2>
+    <div id="lrDrop" class="dropz">把「名單狀況查詢(名單)新_日期_專案代碼.xls」（一個專案一個檔，可一次多個）和「…專案執行成效.xlsx」（算保險科平均）拖到這裡，或點這裡選檔案
+      <input id="lrFile" type="file" accept=".xls,.xlsx" multiple class="hidden">
+    </div>
+    <div id="lrMsg" class="msg"></div>
+    <div id="lrBody" class="hidden">
+      <div class="note">黃底＝促成率高於保險科平均；讚＝促成率 &gt; 3%；秀肌肉＝平均撥打次數低於保險科平均（有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
+      <div class="row" style="margin-top:12px">
+        <button id="cpLr">複製表格（貼到 Outlook）</button>
+        <button class="light" id="dlLr">存檔 名單促成率（Excel）</button>
+        <button class="light" id="clrLr">清除</button>
+        <span id="lrOutMsg" class="note"></span>
+      </div>
+      <div id="lrTable" style="overflow-x:auto;margin-top:8px"></div>
+    </div>
   </section>
 
   <section id="amOut" class="card hidden">
@@ -1522,9 +1540,164 @@ td > div { line-height: inherit; }
 </style></head><body>${pages.join('')}</body></html>`;
   }
 
+  // ---------- 名單促成率：A＝名單狀況查詢(名單)新_日期_專案代碼.xls（一個專案一個檔）＋ 專案執行成效.xlsx（保險科平均） ----------
+  const LR_HEAD = ['行銷員名稱', '分配數(A)', '使用數(B)', '平均撥打次數(C/B)', '接通數(D)', '接觸數(E)', '促成數(F)', '接通率(D/B)', '接觸率(E/B)', '促成率(F/B)', '接觸促成率(F/E)'];
+  const LR_PCT = new Set(['接通率(D/B)', '接觸率(E/B)', '促成率(F/B)', '接觸促成率(F/E)']);
+  const LR_GOOD = 0.03; // 讚：促成率 > 3%
+  function identifyListStatus(name) {
+    const m = String(name).match(/^名單狀況查詢.*?_(\d{8})_([0-9A-Z]+)\.xls/i) || String(name).match(/^名單狀況查詢.*?_([0-9A-Z]{6,8})_/i);
+    if (!m) return null;
+    return m.length === 3 ? { date: m[1], code: m[2].toUpperCase() } : { date: null, code: m[1].toUpperCase() };
+  }
+  const isProjPerf = name => /專案執行成效.*\.xlsx?$/i.test(String(name));
+  // 名單狀況查詢：網頁格式（HTML 表格），自己切表格，不靠 SheetJS
+  function parseListStatus(arrayBuffer, fileName) {
+    const t = new TextDecoder('utf-8').decode(new Uint8Array(arrayBuffer));
+    const cellText = s => s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+    const rows = [...t.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => cellText(c[1])));
+    const hr = rows.findIndex(r => r.includes('行銷員名稱') && r.some(v => /^促成數/.test(v)));
+    if (hr < 0) throw new Error('找不到「行銷員名稱／促成數」表頭，請確認是不是「名單狀況查詢(名單)」');
+    const head = rows[hr], col = h => head.indexOf(h);
+    const num = s => { const v = Number(String(s).replace(/,/g, '').replace(/%$/, '')); return isNaN(v) ? null : (/%$/.test(s) ? v / 100 : v); };
+    const pick = r => LR_HEAD.slice(1).map(h => (col(h) >= 0 ? num(r[col(h)]) : null));
+    const people = [], total = { vals: null };
+    for (const r of rows.slice(hr + 1)) {
+      if (r.length < head.length - 2) continue;
+      if (/^總計/.test(r[0])) { total.vals = pick(r); break; }
+      const name = col('行銷員名稱') >= 0 ? r[col('行銷員名稱')] : '';
+      if (name) people.push({ name, group: r[col('群組名稱')] || '', vals: pick(r) });
+    }
+    const id = identifyListStatus(fileName || '') || {};
+    const code = id.code || ((t.match(/名單狀況查詢[^_]*_([0-9A-Z]{6,8})_/) || [])[1] || '').toUpperCase();
+    if (!total.vals) { // 沒有總計列就自己加
+      const s = i => people.reduce((a, p) => a + (p.vals[i] || 0), 0), B = s(1), D = s(3), E = s(4), F = s(5);
+      total.vals = [s(0), B, B ? Math.round(s(2) / B * 100) / 100 : 0, D, E, F, B ? D / B : 0, B ? E / B : 0, B ? F / B : 0, E ? F / E : 0];
+    }
+    return { code, date: id.date, people, total: total.vals, hasCE: col('接觸促成率(F/E)') >= 0 };
+  }
+  // 專案執行成效：每天一張「MMDD」工作表，表頭「N工專案代碼」；用最新那天，每個專案取 平均撥打次數、促成率（＝保險科平均）
+  function parseProjPerf(arrayBuffer) {
+    const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+    const days = wb.SheetNames.filter(n => /^\d{4}$/.test(n.trim()));
+    if (!days.length) throw new Error('找不到每天的工作表（名稱像 1204），請確認是不是「專案執行成效」');
+    const sn = days[days.length - 1];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+    const out = {};
+    let head = null, wmN = null;
+    for (const r of rows) {
+      const a = String(r[0]).trim();
+      const hm = a.match(/^(\d{1,2})工專案代碼$/);
+      if (hm) { head = r.map(v => String(v).trim()); wmN = +hm[1]; continue; }
+      if (!head || !/^[0-9A-Z]{6,8}$/i.test(a) || out[a.toUpperCase()]) continue;
+      const g = h => r[head.indexOf(h)];
+      const d8 = v => (v instanceof Date ? v : null);
+      const span = String(g('專案起迄時間') || '').split('~').map(s => s.trim());
+      out[a.toUpperCase()] = { code: a.toUpperCase(), name: String(g('名單說明') || '').trim(), wm: wmN, first: d8(g('第一次回收日')), start: span[0] || '', end: span[1] || '',
+        calls: typeof g('平均撥打次數') === 'number' ? g('平均撥打次數') : null, rate: typeof g('促成率') === 'number' ? g('促成率') : null };
+    }
+    return { day: sn.trim(), projects: out };
+  }
+  // 區塊標題：465TS1P 新卡I貳(115年11工) 1105初訪強回1205關閉
+  function lrTitle(code, p) {
+    if (!p) return code;
+    const md = s => { const m = String(s).match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/); return m ? { y: +m[1], m: +m[2], d: +m[3] } : null; };
+    const st = md(p.start), en = md(p.end), mmdd = x => String(x.m).padStart(2, '0') + String(x.d).padStart(2, '0');
+    const fr = p.first ? { m: p.first.getMonth() + 1, d: p.first.getDate() } : null;
+    let roc = st ? st.y - 1911 : null;
+    if (st && p.wm === 1 && st.m === 12) roc++;
+    const wm = roc && p.wm ? `(${roc}年${p.wm}工)` : '';
+    const tail = en ? (fr && mmdd(fr) !== mmdd(en) ? `${mmdd(fr)}初訪強回${mmdd(en)}關閉` : `${mmdd(en)}關閉`) : '';
+    return `${code} ${p.name}${wm} ${tail}`.trim();
+  }
+  // 組成要輸出的區塊（Excel、信件、畫面共用）
+  function listRateBlocks(lists, projs) {
+    return lists.map(L => {
+      const p = projs[L.code] || null, pom = /POM/i.test(p ? p.name : '') || false;
+      const cols = LR_HEAD.slice(0, pom ? 11 : 10);
+      const avg = p && p.rate != null ? { calls: p.calls, rate: p.rate } : null;
+      const rows = L.people.map(x => {
+        const v = x.vals, used = v[1] || 0, calls = v[2] || 0, rate = v[8] || 0;
+        const tags = [];
+        if (rate > LR_GOOD) tags.push('讚');
+        if (avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push('秀肌肉');
+        return { name: x.name, vals: v.slice(0, cols.length - 1), hi: !!(avg && rate > avg.rate), tags };
+      });
+      return { code: L.code, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null };
+    });
+  }
+  const LR_ZH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+  const lrSheetName = b => (b.roc && b.wm ? `${b.roc}-${LR_ZH[b.wm]}工` : '名單促成率');
+  async function buildListRate(blocks) {
+    const wb = new ExcelJS.Workbook();
+    const F = (sz, extra) => ({ name: '新細明體', size: sz, ...extra });
+    const thin = { style: 'thin' }, BD = { top: thin, left: thin, bottom: thin, right: thin };
+    const YEL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+    const groups = new Map();
+    blocks.forEach(b => { const k = lrSheetName(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); });
+    for (const [sn, bs] of groups) {
+      const ws = wb.addWorksheet(sn);
+      const maxC = Math.max(...bs.map(b => b.cols.length)) + 1; // 最後一欄：標記
+      ws.columns = Array.from({ length: maxC }, (_, i) => ({ width: i === 0 ? 9.44 : i === 8 ? 11.66 : 13 }));
+      let r = 2;
+      for (const b of bs) {
+        const n = b.cols.length;
+        ws.getCell(r, 1).value = b.title; ws.getCell(r, 1).font = F(12); r++;
+        [...b.cols, '標記'].forEach((h, i) => { const c = ws.getCell(r, i + 1); c.value = h; c.font = F(10, { bold: true }); c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = BD; });
+        ws.getRow(r).height = 41.4; r++;
+        const put = (vals, opt = {}) => {
+          vals.forEach((v, i) => {
+            const c = ws.getCell(r, i + 2); c.value = v == null ? 0 : v; c.font = F(10); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD;
+            if (LR_PCT.has(b.cols[i + 1])) c.numFmt = '0.00%';
+            if (opt.hi) c.fill = YEL;
+          });
+        };
+        for (const x of b.rows) {
+          const a = ws.getCell(r, 1); a.value = x.name; a.font = F(10); a.alignment = { horizontal: 'center', vertical: 'middle' }; a.border = BD; if (x.hi) a.fill = YEL;
+          put(x.vals, { hi: x.hi });
+          const t = ws.getCell(r, n + 1); t.value = x.tags.join('、'); t.font = F(10, { bold: true, color: { argb: 'FFFF0000' } }); t.alignment = { horizontal: 'center', vertical: 'middle' }; t.border = BD; if (x.hi) t.fill = YEL;
+          r++;
+        }
+        const a = ws.getCell(r, 1); a.border = BD; put(b.total); ws.getCell(r, n + 1).border = BD; r++;
+        if (b.avg) {
+          const red = { argb: 'FFFF0000' };
+          const d = ws.getCell(r, 4); d.value = b.avg.calls; d.font = F(10, { color: red }); d.alignment = { horizontal: 'center' }; d.border = BD;
+          const i = ws.getCell(r, 9); i.value = '保險科平均'; i.font = F(12, { color: red });
+          const j = ws.getCell(r, 10); j.value = b.avg.rate; j.font = F(12, { color: red }); j.numFmt = '0.00%';
+          r++;
+        }
+        r++;
+      }
+      r++;
+      ws.getCell(r, 1).value = `黃底＝促成率高於保險科平均；讚＝促成率 > ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均`;
+      ws.getCell(r, 1).font = F(10, { color: { argb: 'FF808080' } });
+      ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    }
+    return fixDefaultFont(await wb.xlsx.writeBuffer());
+  }
+  // 信件／畫面用的 HTML（樣式寫在每一格，Outlook 才認得）
+  function listRateHtml(blocks) {
+    const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;text-align:center;white-space:nowrap;';
+    const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
+    return blocks.map(b => {
+      const n = b.cols.length, yel = 'background:#ffff00;';
+      return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
+        `<tr>${[...b.cols, '標記'].map(h => `<td style="${cell}font-weight:bold">${escH(h)}</td>`).join('')}</tr>` +
+        b.rows.map(x => `<tr>${[`<td style="${cell}${x.hi ? yel : ''}">${escH(x.name)}</td>`, ...x.vals.map((v, i) => `<td style="${cell}${x.hi ? yel : ''}">${f(v, b.cols[i + 1])}</td>`),
+          `<td style="${cell}${x.hi ? yel : ''}color:#ff0000;font-weight:bold">${escH(x.tags.join('、'))}</td>`].join('')}</tr>`).join('') +
+        `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}<td style="${cell}"></td></tr>` +
+        (b.avg ? `<tr>${Array.from({ length: n + 1 }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
+        '</table>';
+    }).join('') + `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">黃底＝促成率高於保險科平均；讚＝促成率 &gt; ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均</p>`;
+  }
+  function listRateText(blocks) {
+    const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
+    return blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join('、')].join('\t')),
+      ['', ...b.total.map((v, i) => f(v, b.cols[i + 1]))].join('\t'), ...(b.avg ? [`保險科平均\t平均撥打次數 ${b.avg.calls}\t促成率 ${f(b.avg.rate, '促成率(F/B)')}`] : [])].join('\r\n')).join('\r\n\r\n');
+  }
+
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -2546,6 +2719,48 @@ td > div { line-height: inherit; }
     $(msg).innerHTML = (await copyRich(head + html, title() + '\r\n' + text)) ? '<span class="ok">✔ 已複製，到 Outlook 按 Ctrl+V 貼上</span>' : '<span class="err">✖ 複製失敗</span>';
   }));
   setTimeout(renderYear, 0);
+
+  // ---------- ⑫ 名單促成率 ----------
+  let lrLists = new Map(), lrProjs = {}, lrProjNote = [];
+  const lrBlocks = () => Core.listRateBlocks([...lrLists.values()], lrProjs);
+  dropZone($('lrDrop'), $('lrFile'), async files => {
+    const msg = [];
+    // 先讀專案執行成效（保險科平均），再讀名單狀況
+    for (const f of [...files].sort((a, b) => Core.isProjPerf(b.name) - Core.isProjPerf(a.name))) {
+      try {
+        if (Core.isProjPerf(f.name)) {
+          const p = Core.parseProjPerf(await f.arrayBuffer());
+          Object.assign(lrProjs, p.projects); lrProjNote.push(`${f.name}（${p.day}）`);
+          msg.push(`<div class="ok">✔ ${esc(f.name)}：用 ${p.day} 的工作表，${Object.keys(p.projects).length} 個專案的保險科平均</div>`);
+        } else if (Core.identifyListStatus(f.name) || /^名單狀況查詢/.test(f.name)) {
+          const L = Core.parseListStatus(await f.arrayBuffer(), f.name);
+          if (!L.code) throw new Error('看不出專案代碼（檔名要像「名單狀況查詢(名單)新_20261204_465TS1X.xls」）');
+          lrLists.set(L.code, { ...L, fileName: f.name });
+          msg.push(`<div class="ok">✔ ${esc(f.name)}：${L.code}，${L.people.length} 位</div>`);
+        } else msg.push(`<div class="warn">⚠ 「${esc(f.name)}」不是名單狀況查詢或專案執行成效，已略過</div>`);
+      } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
+    }
+    $('lrMsg').innerHTML = msg.join('');
+    renderLr();
+  });
+  function renderLr() {
+    $('lrBody').classList.toggle('hidden', !lrLists.size);
+    $('lrOutMsg').textContent = '';
+    if (!lrLists.size) return;
+    const bl = lrBlocks(), miss = bl.filter(b => !b.avg).map(b => b.code);
+    $('lrTable').innerHTML = (miss.length ? `<div class="warn">⚠ ${miss.join('、')} 沒有保險科平均（請一起放入含這個專案的「專案執行成效」），這些區塊不會標黃底和秀肌肉</div>` : '') + Core.listRateHtml(bl);
+  }
+  $('cpLr').addEventListener('click', async () => {
+    const bl = lrBlocks();
+    $('lrOutMsg').innerHTML = (await copyRich(Core.listRateHtml(bl), Core.listRateText(bl))) ? `<span class="ok">✔ 已複製 ${bl.length} 個專案，到 Outlook 按 Ctrl+V 貼上</span>` : '<span class="err">✖ 複製失敗</span>';
+  });
+  $('dlLr').addEventListener('click', async () => {
+    try {
+      const bl = lrBlocks(), d = [...lrLists.values()].map(L => L.date).filter(Boolean).sort().pop() || Core.ymd(new Date()) + '';
+      $('lrOutMsg').textContent = await saveXlsx(await Core.buildListRate(bl), `名單促成率_${String(d).slice(4)}.xlsx`);
+    } catch (err) { $('lrOutMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+  });
+  $('clrLr').addEventListener('click', () => { lrLists = new Map(); lrProjs = {}; lrProjNote = []; $('lrMsg').innerHTML = ''; renderLr(); });
 
   // ---------- 側聽紀錄表 ----------
   const SIDE_TPL = Uint8Array.from(atob(window.SIDE_B64), c => c.charCodeAt(0)).buffer;
