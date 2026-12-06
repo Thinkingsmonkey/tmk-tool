@@ -74,8 +74,8 @@
   #qTable td { white-space: normal; text-align: left; }
   #qTable td.n { text-align: center; white-space: nowrap; }
   #qTable tr.on td { background: #fff2cc; font-weight: bold; }
-  #histOut h3, #yOut h3 { font-size: 19px; margin: 22px 0 4px; }
-  #histOut select, #yOut select { font: inherit; padding: 4px 8px; }
+  #histOut h3, #yOut h3, #mxOut h3 { font-size: 19px; margin: 22px 0 4px; }
+  #histOut select, #yOut select, #mxOut select { font: inherit; padding: 4px 8px; }
   td.best { background:#d9f2df; font-weight:bold; }   /* 個人最好的月 */
   td.good { color: var(--ok); font-weight:bold; }      /* 達標 */
   td.bad { color: var(--err); }                         /* 差很多 */
@@ -87,7 +87,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.04 17:17</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 10:31</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -360,6 +360,36 @@
       <button class="light" id="cpYP">複製表格（貼到 Outlook）</button><span id="cpYPMsg" class="note"></span></div>
     <div style="overflow-x:auto"><table id="yPersonTable"></table></div>
     <div class="note">綠底粗體＝他自己扣補後 FYP 最好的那個月。排名＝全公司個人排名（第幾名／當月人數）。</div>
+    </div>
+  </section>
+  <section id="mxOut" class="card">
+    <h2>⑬ 通時 × 業績綜合分析</h2>
+    <div id="mxNeed" class="note"></div>
+    <div id="mxBody" class="hidden">
+    <div class="note">用 ⑧ 的 KPI 月檔（通時、通數）對上 ⑪ 的年度業績（扣補後 FYP、核實件數）。只算兩邊都有資料的人和工作月。不同職級的名單和責任額不同，所以分開排名；最準的是「跟自己比」。</div>
+    <div class="row" style="margin-top:10px"><label>工作月 <select id="mxMonth"></select></label><span id="mxMonthNote" class="note"></span></div>
+
+    <h3>1. 每小時產能（同職級排名）</h3>
+    <div class="row"><button class="light" id="cpMx1">複製表格（貼到 Outlook）</button><span id="cpMx1Msg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="mxProd"></table></div>
+    <div class="note">FYP／小時＝扣補後 FYP ÷ 當月總通時；每百通核實＝核實件數 ÷ 當月總通數 × 100。綠底＝同職級第一名。</div>
+
+    <h3>2. 四象限（通時 × 業績，用當月全組中位數切）</h3>
+    <div id="mxQuad"></div>
+
+    <h3>3. 跟自己比（這個月 vs 自己其他月份的平均）</h3>
+    <div class="row"><button class="light" id="cpMx3">複製表格（貼到 Outlook）</button><span id="cpMx3Msg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="mxSelf"></table></div>
+    <div class="note">綠字＝比自己平常好，紅字＝比自己平常差。「連 2 月↓」＝扣補後 FYP 連續兩個月下滑。</div>
+
+    <h3>4. 品質指標</h3>
+    <div style="overflow-x:auto"><table id="mxQual"></table></div>
+    <div class="note">契撤率＝契撤件數 ÷ 核實件數。第一通晚＝10:01 以後才打第一通的天數；早掛＝通時沒到 3 小時、18:00 前就掛的天數。</div>
+
+    <h3>5. 業績最好 vs 最不好的月份</h3>
+    <div class="row"><button class="light" id="cpMx5">複製表格（貼到 Outlook）</button><span id="cpMx5Msg" class="note"></span></div>
+    <div style="overflow-x:auto"><table id="mxBW"></table></div>
+    <div id="mxBWNote" class="note"></div>
     </div>
   </section>
   </div>
@@ -1544,6 +1574,22 @@ td > div { line-height: inherit; }
   const LR_HEAD = ['行銷員名稱', '分配數(A)', '使用數(B)', '平均撥打次數(C/B)', '接通數(D)', '接觸數(E)', '促成數(F)', '接通率(D/B)', '接觸率(E/B)', '促成率(F/B)', '接觸促成率(F/E)'];
   const LR_PCT = new Set(['接通率(D/B)', '接觸率(E/B)', '促成率(F/B)', '接觸促成率(F/E)']);
   const LR_GOOD = 0.03; // 讚：促成率 > 3%
+  const LR_LIKE = '👍';
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；👍＝促成率 > ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均（👍、秀肌肉只看新卡）`;
+  // 表格上方的判斷句（只看新卡），例：德雯 465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
+  function listRateNotes(blocks) {
+    const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
+    for (const b of blocks) {
+      if (!b.newCard) continue;
+      for (const x of b.rows) {
+        const good = x.tags.includes(LR_LIKE), low = x.tags.includes('秀肌肉'), who = `${short(x.name)} ${b.code}（${b.name}）`;
+        if (good && low) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}），平均只打 ${r2(x.calls)} 次（科平均 ${b.avg.calls} 次），手上還有的話可以多打幾次`);
+        else if (good) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}）${LR_LIKE}`);
+        else if (low) out.push(`${who}平均只打 ${r2(x.calls)} 次，低於科平均 ${b.avg.calls} 次，手上還有的話可以多打幾次秀肌肉`);
+      }
+    }
+    return out;
+  }
   function identifyListStatus(name) {
     const m = String(name).match(/^名單狀況查詢.*?_(\d{8})_([0-9A-Z]+)\.xls/i) || String(name).match(/^名單狀況查詢.*?_([0-9A-Z]{6,8})_/i);
     if (!m) return null;
@@ -1615,14 +1661,16 @@ td > div { line-height: inherit; }
       const p = projs[L.code] || null, pom = /POM/i.test(p ? p.name : '') || false;
       const cols = LR_HEAD.slice(0, pom ? 11 : 10);
       const avg = p && p.rate != null ? { calls: p.calls, rate: p.rate } : null;
+      // 規則（使用者 2026-12-06 確認）：POM＝有分配到名單就黃底、不標記；新卡＝促成率高於保險科平均黃底，再標 👍／秀肌肉；其他專案只標黃底
+      const newCard = /新卡/.test(p ? p.name : '');
       const rows = L.people.map(x => {
-        const v = x.vals, used = v[1] || 0, calls = v[2] || 0, rate = v[8] || 0;
+        const v = x.vals, given = v[0] || 0, used = v[1] || 0, calls = v[2] || 0, rate = v[8] || 0;
         const tags = [];
-        if (rate > LR_GOOD) tags.push('讚');
-        if (avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push('秀肌肉');
-        return { name: x.name, vals: v.slice(0, cols.length - 1), hi: !!(avg && rate > avg.rate), tags };
+        if (newCard && rate > LR_GOOD) tags.push(LR_LIKE);
+        if (newCard && avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push('秀肌肉');
+        return { name: x.name, vals: v.slice(0, cols.length - 1), hi: pom ? given > 0 : !!(avg && rate > avg.rate), tags, rate, calls };
       });
-      return { code: L.code, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null };
+      return { code: L.code, name: p ? p.name : '', pom, newCard, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null };
     });
   }
   const LR_ZH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
@@ -1638,7 +1686,13 @@ td > div { line-height: inherit; }
       const ws = wb.addWorksheet(sn);
       const maxC = Math.max(...bs.map(b => b.cols.length)) + 1; // 最後一欄：標記
       ws.columns = Array.from({ length: maxC }, (_, i) => ({ width: i === 0 ? 9.44 : i === 8 ? 11.66 : 13 }));
-      let r = 2;
+      let r = 1;
+      const notes = listRateNotes(bs);
+      if (notes.length) {
+        ws.getCell(r, 1).value = '判斷：'; ws.getCell(r, 1).font = F(12, { bold: true }); r++;
+        notes.forEach(s => { ws.getCell(r, 1).value = '・' + s; ws.getCell(r, 1).font = F(12, { color: { argb: 'FFC00000' } }); r++; });
+      }
+      r++;
       for (const b of bs) {
         const n = b.cols.length;
         ws.getCell(r, 1).value = b.title; ws.getCell(r, 1).font = F(12); r++;
@@ -1668,7 +1722,7 @@ td > div { line-height: inherit; }
         r++;
       }
       r++;
-      ws.getCell(r, 1).value = `黃底＝促成率高於保險科平均；讚＝促成率 > ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均`;
+      ws.getCell(r, 1).value = LR_LEGEND;
       ws.getCell(r, 1).font = F(10, { color: { argb: 'FF808080' } });
       ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
     }
@@ -1678,7 +1732,9 @@ td > div { line-height: inherit; }
   function listRateHtml(blocks) {
     const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;text-align:center;white-space:nowrap;';
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
-    return blocks.map(b => {
+    const notes = listRateNotes(blocks);
+    const head = notes.length ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">判斷：</p>` + notes.map(s => `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#c00000;margin:2px 0">・${escH(s)}</p>`).join('') : '';
+    return head + blocks.map(b => {
       const n = b.cols.length, yel = 'background:#ffff00;';
       return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
         `<tr>${[...b.cols, '標記'].map(h => `<td style="${cell}font-weight:bold">${escH(h)}</td>`).join('')}</tr>` +
@@ -1687,17 +1743,69 @@ td > div { line-height: inherit; }
         `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}<td style="${cell}"></td></tr>` +
         (b.avg ? `<tr>${Array.from({ length: n + 1 }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
         '</table>';
-    }).join('') + `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">黃底＝促成率高於保險科平均；讚＝促成率 &gt; ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均</p>`;
+    }).join('') + `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">${escH(LR_LEGEND)}</p>`;
   }
   function listRateText(blocks) {
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
-    return blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join('、')].join('\t')),
+    const notes = listRateNotes(blocks);
+    return (notes.length ? '判斷：\r\n' + notes.map(s => '・' + s).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join('、')].join('\t')),
       ['', ...b.total.map((v, i) => f(v, b.cols[i + 1]))].join('\t'), ...(b.avg ? [`保險科平均\t平均撥打次數 ${b.avg.calls}\t促成率 ${f(b.avg.rate, '促成率(F/B)')}`] : [])].join('\r\n')).join('\r\n\r\n');
+  }
+
+  // ---------- 通時 × 業績綜合分析：⑧ KPI（histAnalyze 的結果）＋ ⑪ 年度業績 ----------
+  // 年度業績的「N工」→ 工作月 ym。整年度＝前一年 12 工 ～ 當年 11 工，所以 12工 是前一年（例：2026.xlsx 的 12工＝114/12）
+  function yearYm(sheetYm, roc) { const n = +String(sheetYm).replace(/\D/g, ''); return n === 12 ? `${roc - 1}/12` : `${roc}/${String(n).padStart(2, '0')}`; }
+  const median = a => { const s = a.filter(v => v != null).sort((x, y) => x - y); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const isSenior = title => /高級/.test(title || '');
+  function mixAnalyze(histA, yp, roc) {
+    const months = [];
+    for (const m of yp.months) {
+      const ym = yearYm(m.ym, roc);
+      if (!histA.months.some(x => x.ym === ym)) continue;
+      const rows = [];
+      for (const r of m.rows) {
+        if (!histA.people.includes(r.name)) continue;
+        const c = histA.cell(r.name, ym);
+        if (!c || !c.attend) continue;
+        const hours = c.sumTT / 3600;
+        rows.push({ name: r.name, title: r.title, senior: isSenior(r.title), quota: r.quota, rate: r.rate, fin: r.fin, hsN: r.hsN, cxN: r.cxN, cnt: r.cnt, rank: r.rank, total: m.total,
+          hours, sumCnt: c.sumCnt, avgTT: c.avgTT, avgCnt: c.avgCnt, expected: c.expected, attend: c.attend, leave: c.leave, late: c.late, early: c.early, fullN: c.fullN,
+          perHour: hours > 0 && r.fin != null ? r.fin / hours : null, hsPer100: c.sumCnt > 0 && r.hsN != null ? r.hsN / c.sumCnt * 100 : null,
+          perDay: c.expected ? (r.fin || 0) / c.expected : null, cxRate: r.hsN ? (r.cxN || 0) / r.hsN : null });
+      }
+      if (rows.length) months.push({ ym, label: m.ym, rows });
+    }
+    // 四象限（通時 × 扣補後FYP，各用當月中位數切）
+    const quad = mo => {
+      const mt = median(mo.rows.map(r => r.avgTT)), mf = median(mo.rows.map(r => r.fin));
+      const q = { mt, mf, hiHi: [], hiLo: [], loHi: [], loLo: [] };
+      mo.rows.forEach(r => { const t = (r.avgTT || 0) >= mt, f = (r.fin || 0) >= mf; q[t ? (f ? 'hiHi' : 'hiLo') : (f ? 'loHi' : 'loLo')].push(r); });
+      return q;
+    };
+    // 跟自己比：當月 vs 自己其他月份的平均；連續兩個月下滑
+    const self = (name, ym) => {
+      const seq = months.map(mo => ({ ym: mo.ym, label: mo.label, r: mo.rows.find(x => x.name === name) })).filter(x => x.r);
+      const i = seq.findIndex(x => x.ym === ym); if (i < 0) return null;
+      const cur = seq[i].r, others = seq.filter((x, j) => j !== i).map(x => x.r);
+      const avg = f => { const v = others.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const down2 = i >= 2 && seq[i].r.fin < seq[i - 1].r.fin && seq[i - 1].r.fin < seq[i - 2].r.fin;
+      return { cur, n: others.length, avgTT: avg(r => r.avgTT), avgCnt: avg(r => r.avgCnt), fin: avg(r => r.fin), perHour: avg(r => r.perHour), cxRate: avg(r => r.cxRate), down2 };
+    };
+    // 業績最好 vs 最不好的月份（扣補後FYP），附天數提醒
+    const bestWorst = name => {
+      const seq = months.map(mo => ({ ym: mo.ym, label: mo.label, r: mo.rows.find(x => x.name === name) })).filter(x => x.r);
+      if (seq.length < 2) return null;
+      const best = seq.reduce((a, b) => (b.r.fin > a.r.fin ? b : a)), worst = seq.reduce((a, b) => (b.r.fin < a.r.fin ? b : a));
+      const medDays = median(seq.map(x => x.r.expected));
+      const shortDays = worst.label === '2工' || worst.r.expected < medDays * 0.9;
+      return { best, worst, medDays, shortDays };
+    };
+    return { months, quad, self, bestWorst, people: [...new Set(months.flatMap(m => m.rows.map(r => r.name)))] };
   }
 
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, yearYm, mixAnalyze, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, listRateNotes, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -2478,6 +2586,7 @@ td > div { line-height: inherit; }
       }).join('') + (r.extra || '') + '</tr>').join('');
   }
   function renderHist() {
+    setTimeout(() => renderMix(), 0); // ⑬ 也跟著更新（移除、不列入、清除）
     $('histBody').classList.toggle('hidden', !hist.length);
     if (!hist.length) { $('histInfo').innerHTML = '<span class="note">這台電腦還沒有歷史資料，把工作月 KPI 月檔拖到上面。</span>'; return; }
     const A = Core.histAnalyze(hist, { exclude: hExclude() });
@@ -2654,7 +2763,7 @@ td > div { line-height: inherit; }
       } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
     }
     $('histFileMsg').innerHTML = msg.join('');
-    renderHist();
+    renderHist(); renderMix();
   });
 
   // ---------- ⑪ 年度業績 ----------
@@ -2667,7 +2776,7 @@ td > div { line-height: inherit; }
       store.set('yperf', JSON.stringify(yp));
       $('yMsg').innerHTML = `<div class="ok">✔ ${esc(f.name)}：${yp.months.map(m => m.ym).join('、')}，目前組員 ${yp.members.length} 位</div>`;
     } catch (err) { $('yMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`; }
-    renderYear();
+    renderYear(); renderMix();
   });
   const F1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
   const YN = v => v == null ? '—' : String(Math.round(v));
@@ -2761,6 +2870,68 @@ td > div { line-height: inherit; }
     } catch (err) { $('lrOutMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
   });
   $('clrLr').addEventListener('click', () => { lrLists = new Map(); lrProjs = {}; lrProjNote = []; $('lrMsg').innerHTML = ''; renderLr(); });
+
+  // ---------- ⑬ 通時 × 業績綜合分析 ----------
+  const yRoc = () => { const m = String((yp && yp.file) || '').match(/(20\d\d)/); return m ? +m[1] - 1911 : new Date().getFullYear() - 1911; };
+  const MXH = s => s == null ? '—' : `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+  const MX1 = v => v == null || !isFinite(v) ? '—' : (Math.round(v * 10) / 10).toFixed(1);
+  const MXP = v => v == null || !isFinite(v) ? '—' : Math.round(v * 100) + '%';
+  const mxDiff = (a, b, fmt, up = true) => { if (a == null || b == null) return '<td>—</td>'; const d = a - b, good = up ? d > 0 : d < 0; return `<td class="${Math.abs(d) < 1e-9 ? '' : good ? 'good' : 'bad'}">${d > 0 ? '+' : ''}${fmt(d)}</td>`; };
+  function renderMix() {
+    const ok = hist.length && yp;
+    $('mxBody').classList.toggle('hidden', !ok);
+    $('mxNeed').textContent = ok ? '' : `還要放入：${[!hist.length && '⑧ 工作月 KPI 月檔', !yp && '⑪ 年度業績檔'].filter(Boolean).join('、')}`;
+    if (!ok) return;
+    const X = Core.mixAnalyze(Core.histAnalyze(hist, { exclude: histHide }), yp, yRoc());
+    if (!X.months.length) { $('mxNeed').textContent = '⑧ 和 ⑪ 沒有重疊的工作月'; $('mxBody').classList.add('hidden'); return; }
+    const me = yp.mgr, label = n => n === me ? `${n}（我）` : n;
+    const sel = $('mxMonth'), keep = sel.value || store.get('mxMonth', '');
+    sel.innerHTML = X.months.slice().reverse().map(m => `<option value="${m.ym}">${m.label}（${m.ym}）</option>`).join('');
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+    const mo = X.months.find(m => m.ym === sel.value);
+    $('mxMonthNote').textContent = `${mo.rows.length} 人；有 ${X.months.length} 個工作月兩邊都有資料`;
+    // 1. 每小時產能（同職級分開排）
+    const grp = [['高級行銷專員', mo.rows.filter(r => r.senior)], ['其他職級', mo.rows.filter(r => !r.senior)]].filter(g => g[1].length);
+    $('mxProd').innerHTML = '<tr><th>姓名</th><th>職稱</th><th>總通時</th><th>總通數</th><th>扣補後\nFYP</th><th>FYP\n／小時</th><th>職級內\n產能排名</th><th>核實\n件數</th><th>每百通\n核實</th><th>達成率</th><th>職級內\n達成率排名</th></tr>' +
+      grp.map(([g, rs]) => {
+        const byP = rs.slice().sort((a, b) => (b.perHour ?? -1e9) - (a.perHour ?? -1e9)), byR = rs.slice().sort((a, b) => (b.rate ?? -1e9) - (a.rate ?? -1e9));
+        return `<tr class="tot"><td colspan="11" style="text-align:left">${g}（${rs.length} 人）</td></tr>` + byP.map(r => `<tr><td style="text-align:left">${esc(label(r.name))}</td><td>${esc(r.title)}</td><td>${MXH(r.hours * 3600)}</td><td>${r.sumCnt}</td><td>${MX1(r.fin)}</td>` +
+          `<td class="${byP[0] === r ? 'best' : ''}">${MX1(r.perHour)}</td><td>${byP.indexOf(r) + 1}</td><td>${r.hsN ?? '—'}</td><td>${MX1(r.hsPer100)}</td><td class="${byR[0] === r ? 'best' : ''}">${MXP(r.rate)}</td><td>${byR.indexOf(r) + 1}</td></tr>`).join('');
+      }).join('');
+    // 2. 四象限
+    const q = X.quad(mo), names = a => a.length ? a.map(r => esc(label(r.name))).join('、') : '（沒有）';
+    $('mxQuad').innerHTML = `<div class="note">切線：平均每日通時 ${MXH(q.mt)}、扣補後 FYP ${MX1(q.mf)}</div><table style="width:auto;margin-top:6px">` +
+      `<tr><th></th><th>業績高（FYP ≥ ${MX1(q.mf)}）</th><th>業績低</th></tr>` +
+      `<tr><th>通時高（≥ ${MXH(q.mt)}）</th><td style="white-space:normal;text-align:left;background:#e8f5e9"><b>努力有成果</b>：${names(q.hiHi)}<br><span class="note">→ 公開表揚、請他分享</span></td><td style="white-space:normal;text-align:left;background:#fff8e1"><b>努力沒成果</b>：${names(q.hiLo)}<br><span class="note">→ 優先聽 CALL，看話術、促成</span></td></tr>` +
+      `<tr><th>通時低</th><td style="white-space:normal;text-align:left;background:#e3f2fd"><b>沒那麼拚但有成果</b>：${names(q.loHi)}<br><span class="note">→ 轉換好，鼓勵多打、可多給名單</span></td><td style="white-space:normal;text-align:left;background:#fdecea"><b>兩者都低</b>：${names(q.loLo)}<br><span class="note">→ 先談出勤和通時</span></td></tr></table>`;
+    // 3. 跟自己比
+    const ss = mo.rows.map(r => X.self(r.name, mo.ym)).filter(Boolean).sort((a, b) => (b.cur.fin - (b.fin ?? b.cur.fin)) - (a.cur.fin - (a.fin ?? a.cur.fin)));
+    $('mxSelf').innerHTML = '<tr><th>姓名</th><th>比較\n月數</th><th>平均每日通時\n這個月</th><th>差</th><th>平均每日通數\n這個月</th><th>差</th><th>扣補後FYP\n這個月</th><th>差</th><th>FYP／小時\n這個月</th><th>差</th><th>連 2 月↓</th></tr>' +
+      ss.map(s => `<tr><td style="text-align:left">${esc(label(s.cur.name))}</td><td>${s.n}</td><td>${MXH(s.cur.avgTT)}</td>${mxDiff(s.cur.avgTT, s.avgTT, v => (v < 0 ? '-' : '') + MXH(Math.abs(v)))}` +
+        `<td>${MX1(s.cur.avgCnt)}</td>${mxDiff(s.cur.avgCnt, s.avgCnt, MX1)}<td>${MX1(s.cur.fin)}</td>${mxDiff(s.cur.fin, s.fin, MX1)}<td>${MX1(s.cur.perHour)}</td>${mxDiff(s.cur.perHour, s.perHour, MX1)}<td class="${s.down2 ? 'bad' : ''}">${s.down2 ? '⚠ 是' : ''}</td></tr>`).join('');
+    // 4. 品質
+    $('mxQual').innerHTML = '<tr><th>姓名</th><th>核實\n件數</th><th>契撤\n件數</th><th>契撤率</th><th>自己平常\n契撤率</th><th>全天上班\n天數</th><th>第一通晚\n天數</th><th>早掛\n天數</th></tr>' +
+      mo.rows.slice().sort((a, b) => (b.cxRate ?? -1) - (a.cxRate ?? -1)).map(r => { const s = X.self(r.name, mo.ym);
+        return `<tr><td style="text-align:left">${esc(label(r.name))}</td><td>${r.hsN ?? '—'}</td><td>${r.cxN ?? '—'}</td><td class="${r.cxRate != null && s && s.cxRate != null && r.cxRate > s.cxRate + 0.05 ? 'bad' : ''}">${MXP(r.cxRate)}</td><td>${MXP(s && s.cxRate)}</td><td>${r.fullN}</td><td class="${r.fullN && r.late / r.fullN > 0.3 ? 'bad' : ''}">${r.late}</td><td class="${r.fullN && r.early / r.fullN > 0.3 ? 'bad' : ''}">${r.early}</td></tr>`; }).join('');
+    // 5. 最好 vs 最不好
+    const bws = X.people.map(n => ({ n, bw: X.bestWorst(n) })).filter(x => x.bw);
+    const dayNotes = [];
+    $('mxBW').innerHTML = '<tr><th rowspan="2">姓名</th><th colspan="5">業績最好的月</th><th colspan="5">業績最不好的月</th><th colspan="3">差（最好 − 最不好）</th></tr>' +
+      '<tr><th>工作月</th><th>扣補後\nFYP</th><th>平均每日\n通時</th><th>平均每日\n通數</th><th>上班\n天數</th><th>工作月</th><th>扣補後\nFYP</th><th>平均每日\n通時</th><th>平均每日\n通數</th><th>上班\n天數</th><th>通時</th><th>通數</th><th>每天 FYP</th></tr>' +
+      bws.map(({ n, bw }) => { const b = bw.best.r, w = bw.worst.r;
+        if (bw.shortDays) dayNotes.push(`${esc(label(n))} 最不好的是 ${bw.worst.label}（應上班 ${w.expected} 天，他平常約 ${Math.round(bw.medDays)} 天），換算每天 FYP ${MX1(w.perDay)}（最好的月每天 ${MX1(b.perDay)}），業績低有一部分是天數少`);
+        return `<tr><td style="text-align:left">${esc(label(n))}</td><td>${bw.best.label}</td><td>${MX1(b.fin)}</td><td>${MXH(b.avgTT)}</td><td>${MX1(b.avgCnt)}</td><td>${b.expected}</td>` +
+          `<td class="${bw.shortDays ? 'bad' : ''}">${bw.worst.label}${bw.shortDays ? ' ⚠' : ''}</td><td>${MX1(w.fin)}</td><td>${MXH(w.avgTT)}</td><td>${MX1(w.avgCnt)}</td><td>${w.expected}</td>` +
+          `<td>${b.avgTT != null && w.avgTT != null ? (b.avgTT >= w.avgTT ? '+' : '-') + MXH(Math.abs(b.avgTT - w.avgTT)) : '—'}</td><td>${b.avgCnt != null && w.avgCnt != null ? (b.avgCnt >= w.avgCnt ? '+' : '') + MX1(b.avgCnt - w.avgCnt) : '—'}</td><td>${b.perDay != null && w.perDay != null ? '+' + MX1(b.perDay - w.perDay) : '—'}</td></tr>`; }).join('');
+    $('mxBWNote').innerHTML = '差的「通時、通數」是正的＝業績好的那個月打得比較多。⚠＝那個月上班天數明顯比較少（例如 2 工），比「每天 FYP」比較公平。' + (dayNotes.length ? '<br>' + dayNotes.join('<br>') : '');
+  }
+  $('mxMonth').addEventListener('change', () => { store.set('mxMonth', $('mxMonth').value); renderMix(); });
+  [['cpMx1', 'mxProd', 'cpMx1Msg', () => `${$('mxMonth').selectedOptions[0].text} 每小時產能`], ['cpMx3', 'mxSelf', 'cpMx3Msg', () => `${$('mxMonth').selectedOptions[0].text} 跟自己比`], ['cpMx5', 'mxBW', 'cpMx5Msg', () => '業績最好 vs 最不好的月份']].forEach(([b, t, msg, title]) => $(b).addEventListener('click', async () => {
+    const { html, text } = mailTable($(t));
+    const head = `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">${esc(title())}</p>`;
+    $(msg).innerHTML = (await copyRich(head + html, title() + '\r\n' + text)) ? '<span class="ok">✔ 已複製，到 Outlook 按 Ctrl+V 貼上</span>' : '<span class="err">✖ 複製失敗</span>';
+  }));
+  setTimeout(renderMix, 0);
 
   // ---------- 側聽紀錄表 ----------
   const SIDE_TPL = Uint8Array.from(atob(window.SIDE_B64), c => c.charCodeAt(0)).buffer;
