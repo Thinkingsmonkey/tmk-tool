@@ -87,7 +87,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 10:31</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 10:33</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1576,7 +1576,7 @@ td > div { line-height: inherit; }
   const LR_GOOD = 0.03; // 讚：促成率 > 3%
   const LR_LIKE = '👍';
   const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；👍＝促成率 > ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均（👍、秀肌肉只看新卡）`;
-  // 表格上方的判斷句（只看新卡），例：德雯 465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
+  // 表格上方的判斷句（只看新卡），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   function listRateNotes(blocks) {
     const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
     for (const b of blocks) {
