@@ -87,7 +87,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 10:33</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 11:00</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -2196,7 +2196,8 @@ td > div { line-height: inherit; }
       `<div class="rmd"><h4>🟡 舉績有到進度、淨核實沒到（${g.yellow.length} 人）→ 去了解哪些案件還沒核實、原因是什麼，再請組員追蹤</h4>` +
       li(g.yellow, x => `${esc(x.name)}：舉績 ${fmtP(x.jj)}P（應有 ${fmtP(x.jjNeed)}），淨核實 ${fmtP(x.net)}P（應有 ${fmtP(x.netNeed)}），核實 ${fmtP(x.hs)}、契撤 ${fmtP(x.cx)}` + caseDetail(x, r)) + '</div>' +
       `<div class="rmd"><h4>🔴 舉績沒到進度（${g.red.length} 人）→ 找他聊聊、鼓勵、聽 call</h4>` +
-      li(g.red, x => `${esc(x.name)}：舉績 ${fmtP(x.jj)}P／應有 ${fmtP(x.jjNeed)}（達成 ${pct(x.jjRate)}），今天起每天要 ${x.perDay == null ? '—' : fmtP(x.perDay)}P`) + '</div>';
+      li(g.red, x => `${esc(x.name)}：舉績 ${fmtP(x.jj)}P／應有 ${fmtP(x.jjNeed)}（達成 ${pct(x.jjRate)}），今天起每天要 ${x.perDay == null ? '—' : fmtP(x.perDay)}P`) + '</div>' +
+      downTrendHtml(r.rows.filter(x => x.excluded).map(x => x.name));
     $('amRemind').querySelectorAll('[data-cnt]').forEach(b => b.addEventListener('click', () => $('cntl' + b.dataset.cnt).classList.toggle('hidden')));
   }
   // 🟡 的人：哪幾件還沒核實（送件明細有資料才列得出案件；沒有就列件數＋已核實的案件）
@@ -2776,7 +2777,7 @@ td > div { line-height: inherit; }
       store.set('yperf', JSON.stringify(yp));
       $('yMsg').innerHTML = `<div class="ok">✔ ${esc(f.name)}：${yp.months.map(m => m.ym).join('、')}，目前組員 ${yp.members.length} 位</div>`;
     } catch (err) { $('yMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`; }
-    renderYear(); renderMix();
+    renderYear(); renderMix(); try { renderAm(); } catch (e) {}
   });
   const F1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
   const YN = v => v == null ? '—' : String(Math.round(v));
@@ -2870,6 +2871,22 @@ td > div { line-height: inherit; }
     } catch (err) { $('lrOutMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
   });
   $('clrLr').addEventListener('click', () => { lrLists = new Map(); lrProjs = {}; lrProjNote = []; $('lrMsg').innerHTML = ''; renderLr(); });
+
+  // ⑦ 提醒總表：⑪ 年度業績裡「扣補後 FYP 連續兩個月下滑」的目前組員（最近三個工作月一路往下）
+  function downTrendList(skip = []) {
+    if (!yp || yp.months.length < 3) return null;
+    const ms = yp.months.slice(-3), gone = new Set([...histHide, ...skip]);
+    return yp.members.filter(n => n !== yp.mgr && !gone.has(n)).map(n => ({ n, rs: ms.map(m => m.rows.find(r => r.name === n)) }))
+      .filter(x => x.rs.every(r => r && r.fin != null) && x.rs[0].fin > x.rs[1].fin && x.rs[1].fin > x.rs[2].fin)
+      .map(x => ({ name: x.n, steps: x.rs.map((r, i) => `${ms[i].ym} ${(Math.round(r.fin * 10) / 10).toFixed(1)}`) }));
+  }
+  function downTrendHtml(skip) {
+    let L; try { L = downTrendList(skip); } catch (e) { return ''; } // 年度業績還沒載入時不顯示
+    if (!L) return '';
+    return `<div class="rmd"><h4>📉 業績（扣補後 FYP）連續兩個月下滑（${L.length} 人）→ 跟他聊聊最近的狀況，搭配 ⑬「跟自己比」看是通時、通數還是轉換的問題</h4>` +
+      (L.length ? `<ul>${L.map(x => `<li>${esc(x.name)}：${x.steps.join(' → ')}</li>`).join('')}</ul>` : '<div class="note">（沒有）</div>') +
+      `<div class="note">資料來源：⑪ 年度業績（${esc(yp.file)}）最近三個工作月；要更新請到「歷史分析」放新的年度業績檔。</div></div>`;
+  }
 
   // ---------- ⑬ 通時 × 業績綜合分析 ----------
   const yRoc = () => { const m = String((yp && yp.file) || '').match(/(20\d\d)/); return m ? +m[1] - 1911 : new Date().getFullYear() - 1911; };
