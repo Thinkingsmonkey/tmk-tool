@@ -74,6 +74,8 @@
   #qTable td { white-space: normal; text-align: left; }
   #qTable td.n { text-align: center; white-space: nowrap; }
   #qTable tr.on td { background: #fff2cc; font-weight: bold; }
+  .cmpcard { border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:10px 0; }
+  .cmpcard td.bad { color:#c00000; font-weight:bold; }
   .actbox { background:#f3f7ff; border-left:4px solid #3b6fd8; padding:8px 12px; margin:8px 0 4px; border-radius:6px; }
   .actbox ul { margin:4px 0 0; padding-left:20px; }
   .actbox .say { color:#1a5fb4; }
@@ -90,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 11:55</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 11:58</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -402,6 +404,11 @@
     <div style="overflow-x:auto"><table id="mxBW"></table></div>
     <div id="mxBWNote" class="note"></div>
     <div id="mxActBW"></div>
+
+    <h3>6. 跟自己最好的月比（可以直接給組員看）</h3>
+    <div class="note">拿他自己今年業績最好的那個月，跟上面選的這個工作月比：通時、通數、接通、每通講多久、撐到 3 小時、第一通、早收。紅字＝變少或變差。用數據讓他知道「確實有東西變少、變弱了」，不是只有客戶不接、不買。</div>
+    <div class="row" style="margin-top:6px"><label>人員 <select id="mxCmpWho"></select></label></div>
+    <div id="mxCmp"></div>
     </div>
   </section>
   </div>
@@ -1783,7 +1790,8 @@ td > div { line-height: inherit; }
         rows.push({ name: r.name, title: r.title, senior: isSenior(r.title), quota: r.quota, rate: r.rate, fin: r.fin, hsN: r.hsN, cxN: r.cxN, cnt: r.cnt, rank: r.rank, total: m.total,
           hours, sumCnt: c.sumCnt, avgTT: c.avgTT, avgCnt: c.avgCnt, expected: c.expected, attend: c.attend, leave: c.leave, late: c.late, early: c.early, fullN: c.fullN,
           perHour: hours > 0 && r.fin != null ? r.fin / hours : null, hsPer100: c.sumCnt > 0 && r.hsN != null ? r.hsN / c.sumCnt * 100 : null,
-          perDay: c.expected ? (r.fin || 0) / c.expected : null, cxRate: r.hsN ? (r.cxN || 0) / r.hsN : null });
+          perDay: c.expected ? (r.fin || 0) / c.expected : null, cxRate: r.hsN ? (r.cxN || 0) / r.hsN : null,
+          avgConn: c.avgConn, hit3: c.hit3, perConn: c.avgTT != null && c.avgConn ? c.avgTT / c.avgConn : null });
       }
       if (rows.length) months.push({ ym, label: m.ym, rows });
     }
@@ -1867,9 +1875,55 @@ td > div { line-height: inherit; }
     return { ...S, byName };
   }
 
+  // ⑬-6 跟自己最好的月比：給組員看的「哪裡變少、變弱了」。門檻在 CMP
+  const CMP = { sumTT: 5 * 3600, avgTT: 15 * 60, cnt: 15, conn: 0.1, perConn: 0.1, rate3: 0.15, habit: 0.15, days: 2 };
+  function compareBest(X, name, ym) {
+    const seq = X.months.map(mo => ({ ym: mo.ym, label: mo.label, r: mo.rows.find(x => x.name === name) })).filter(x => x.r);
+    const cur = seq.find(x => x.ym === ym); if (!cur || seq.length < 2) return null;
+    const best = seq.filter(x => x.ym !== ym).reduce((a, b) => (b.r.fin > a.r.fin ? b : a));
+    const isBest = cur.r.fin >= best.r.fin;
+    const hm = s => `${Math.floor(Math.abs(s) / 3600)}:${String(Math.floor(Math.abs(s) / 60) % 60).padStart(2, '0')}`;
+    const f1 = v => (Math.round(v * 10) / 10).toFixed(1), pc = v => Math.round(v * 100) + '%';
+    const B = best.r, C = cur.r;
+    const ratio = (a, n) => (n ? a / n : null);
+    const m = [
+      ['扣補後 FYP', B.fin, C.fin, f1, true],
+      ['應上班天數', B.expected, C.expected, v => String(v), null],
+      ['總通時', B.hours * 3600, C.hours * 3600, v => `${f1(v / 3600)} 小時`, true],
+      ['平均每日通時', B.avgTT, C.avgTT, hm, true],
+      ['平均每日通數（名單）', B.avgCnt, C.avgCnt, v => String(Math.round(v)), true],
+      ['平均每日接通', B.avgConn, C.avgConn, v => String(Math.round(v)), true],
+      ['每通接通平均講多久', B.perConn, C.perConn, v => `${Math.round(v)} 秒`, true],
+      ['達 3 小時的天數比例', ratio(B.hit3, B.fullN), ratio(C.hit3, C.fullN), pc, true],
+      ['第一通 10:01 後的天數比例', ratio(B.late, B.fullN), ratio(C.late, C.fullN), pc, false],
+      ['沒到 3 小時就 18:00 前收的比例', ratio(B.early, B.fullN), ratio(C.early, C.fullN), pc, false],
+      ['核實件數', B.hsN, C.hsN, v => String(v), true],
+    ].map(([label, b, c, fmt, up]) => ({ label, best: b, cur: c, fmt, up, pct: fmt === pc, worse: b != null && c != null && up != null && (up ? c < b : c > b) }));
+    const F = []; // 發現：哪裡變少、變弱了
+    const nn = v => v != null;
+    if (nn(B.expected) && nn(C.expected) && B.expected - C.expected >= CMP.days) F.push({ k: 'days', text: `這工應上班天數少了 ${B.expected - C.expected} 天，總量少一部分是天數造成的，下面看「平均每天」比較準` });
+    if (nn(B.avgTT) && nn(C.avgTT) && B.avgTT - C.avgTT >= CMP.avgTT) F.push({ k: 'tt', text: `平均每天少打了 ${hm(B.avgTT - C.avgTT)}（總通時少 ${f1(B.hours - C.hours)} 小時）→ 這工確實打得比較少`, act: `每天通時先拉回 ${hm(B.avgTT)}` });
+    else if (B.hours - C.hours >= CMP.sumTT / 3600) F.push({ k: 'tt', text: `總通時少了 ${f1(B.hours - C.hours)} 小時 → 這工打的總量比較少`, act: `把總通時補回來，每天至少 ${hm(B.avgTT || 0)}` });
+    if (nn(B.avgCnt) && nn(C.avgCnt) && B.avgCnt - C.avgCnt >= CMP.cnt) F.push({ k: 'cnt', text: `每天撥的名單少了 ${Math.round(B.avgCnt - C.avgCnt)} 筆 → 撥打量不夠，機會自然變少`, act: `每天名單數拉回 ${Math.round(B.avgCnt)} 筆` });
+    if (nn(B.avgConn) && nn(C.avgConn) && B.avgConn > 0 && (B.avgConn - C.avgConn) / B.avgConn >= CMP.conn) F.push({ k: 'conn', text: `每天接通少了 ${Math.round(B.avgConn - C.avgConn)} 通（${Math.round(C.avgConn)} vs ${Math.round(B.avgConn)}）→ 接通少的時候更要多撥，或換時段打`, act: '接通少就多撥、換時段' });
+    if (nn(B.perConn) && nn(C.perConn) && B.perConn > 0 && (B.perConn - C.perConn) / B.perConn >= CMP.perConn) F.push({ k: 'talk', text: `每通接通平均只講 ${Math.round(C.perConn)} 秒，最好那個月是 ${Math.round(B.perConn)} 秒（少 ${Math.round(B.perConn - C.perConn)} 秒）→ 延續對話的能力、耐心變弱了，客戶需求還沒問出來電話就結束`, act: '每通多問一個需求問題，把對話延長' });
+    const r3b = ratio(B.hit3, B.fullN), r3c = ratio(C.hit3, C.fullN);
+    if (nn(r3b) && nn(r3c) && r3b - r3c >= CMP.rate3) F.push({ k: 'r3', text: `每天撐到 3 小時的比例從 ${pc(r3b)} 掉到 ${pc(r3c)} → 撐到底的耐力變差`, act: '每天先求撐到 3 小時' });
+    const lb = ratio(B.late, B.fullN), lc = ratio(C.late, C.fullN);
+    if (nn(lb) && nn(lc) && lc - lb >= CMP.habit) F.push({ k: 'late', text: `第一通 10:01 以後才打的天數比例從 ${pc(lb)} 變成 ${pc(lc)} → 開始得比較晚`, act: '10:00 前打第一通' });
+    const eb = ratio(B.early, B.fullN), ec = ratio(C.early, C.fullN);
+    if (nn(eb) && nn(ec) && ec - eb >= CMP.habit) F.push({ k: 'early', text: `通時沒到 3 小時就在 18:00 前收的天數比例從 ${pc(eb)} 變成 ${pc(ec)} → 耐心度變差、太早收`, act: '通時沒到就撐到 18:00' });
+    const effort = F.filter(f => f.k !== 'days');
+    let summary;
+    if (isBest) summary = `這工（${cur.label}）就是你今年業績最好的月，繼續保持！`;
+    else if (!effort.length) summary = `跟最好的 ${best.label} 比，通時、通數、接通、對話長度都沒有明顯變少 → 量有到，差別比較可能在話術、促成或名單，我們一起聽錄音找原因`;
+    else summary = `跟你自己最好的 ${best.label} 比，這工確實有 ${effort.length} 個地方變少、變弱了，先從「${effort[0].act}」開始`;
+    return { name, best, cur, isBest, metrics: m, findings: F, summary };
+  }
+
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
   G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
-    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, yearYm, mixAnalyze, mixActions, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, listRateNotes, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
+    parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, yearYm, mixAnalyze, mixActions, compareBest, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, listRateNotes, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -2953,6 +3007,43 @@ td > div { line-height: inherit; }
   }
 
   // ---------- ⑬ 通時 × 業績綜合分析 ----------
+  // ⑬-6 跟自己最好的月比：每人一張卡，可以單獨複製給他
+  function cmpCardHtml(c, forMail) {
+    const F = 'font-family:新細明體,PMingLiU,serif;';
+    const cell = forMail ? `border:1px solid #000;padding:2px 8px;${F}font-size:10pt;` : '';
+    const short = c.name.length >= 3 ? c.name.slice(1) : c.name;
+    const diff = m => {
+      if (m.best == null || m.cur == null) return '—';
+      const d = m.cur - m.best; if (Math.abs(d) < 1e-9) return '一樣';
+      return (d > 0 ? '多 ' : '少 ') + (m.pct ? `${Math.round(Math.abs(d) * 100)} 個百分點` : m.fmt(Math.abs(d)));
+    };
+    const head = c.isBest ? `${esc(short)}，這工（${c.cur.label}）是你今年業績最好的月：` : `${esc(short)}，我們拿你自己今年業績最好的 ${c.best.label} 來比這工（${c.cur.label}）：`;
+    const rows = c.metrics.map(m => `<tr><td style="${cell}text-align:left">${m.label}</td><td style="${cell}text-align:center">${m.best == null ? '—' : esc(m.fmt(m.best))}</td><td style="${cell}text-align:center">${m.cur == null ? '—' : esc(m.fmt(m.cur))}</td>` +
+      `<td style="${cell}text-align:center;${m.worse ? 'color:#c00000;font-weight:bold' : ''}" class="${m.worse ? 'bad' : ''}">${esc(diff(m))}</td></tr>`).join('');
+    const th = t => `<th style="${cell}${forMail ? 'background:#eef1f5;font-weight:bold' : ''}">${t}</th>`;
+    return `<p style="${F}font-size:12pt;font-weight:bold;margin:6px 0">${head}</p>` +
+      `<table style="border-collapse:collapse;width:auto"><tr>${th('項目')}${th(`最好的月（${c.best.label}）`)}${th(`這工（${c.cur.label}）`)}${th('差')}</tr>${rows}</table>` +
+      (c.findings.length ? `<p style="${F}font-size:12pt;margin:8px 0 2px"><b>從數據來看：</b></p>` + c.findings.map(f => `<p style="${F}font-size:12pt;margin:2px 0 2px 12px">・${esc(f.text)}</p>`).join('') : '') +
+      `<p style="${F}font-size:12pt;color:#1a5fb4;font-weight:bold;margin:8px 0">→ ${esc(c.summary)}</p>`;
+  }
+  let mxCmpList = [];
+  function renderCmp(X, ym) {
+    const all = X.months.find(m => m.ym === ym).rows.map(r => Core.compareBest(X, r.name, ym)).filter(Boolean)
+      .sort((a, b) => (a.isBest - b.isBest) || ((b.best.r.fin - b.cur.r.fin) - (a.best.r.fin - a.cur.r.fin)));
+    mxCmpList = all;
+    const sel = $('mxCmpWho'), keep = sel.value;
+    sel.innerHTML = '<option value="">全部（差距大的排前面）</option>' + all.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+    const show = sel.value ? all.filter(c => c.name === sel.value) : all;
+    $('mxCmp').innerHTML = show.length ? show.map(c => `<div class="cmpcard">${cmpCardHtml(c, false)}<div class="row"><button class="light" type="button" data-cmp="${esc(c.name)}">複製給${esc(c.name.length >= 3 ? c.name.slice(1) : c.name)}（貼到 Outlook／LINE）</button><span class="note" data-cmpmsg="${esc(c.name)}"></span></div></div>`).join('') : '<div class="note">這個月沒有人有兩個以上的工作月可以比</div>';
+    $('mxCmp').querySelectorAll('[data-cmp]').forEach(b => b.addEventListener('click', async () => {
+      const c = mxCmpList.find(x => x.name === b.dataset.cmp); if (!c) return;
+      const html = cmpCardHtml(c, true), box = document.createElement('div'); box.innerHTML = html;
+      const text = [...box.querySelectorAll('p,tr')].map(el => el.tagName === 'TR' ? [...el.cells].map(td => td.textContent).join('\t') : el.textContent).join('\r\n');
+      const msg = $('mxCmp').querySelector(`[data-cmpmsg="${CSS.escape(c.name)}"]`);
+      msg.innerHTML = (await copyRich(html, text)) ? '<span class="ok">✔ 已複製，貼到 Outlook 是表格；貼到 LINE 是文字</span>' : '<span class="err">✖ 複製失敗</span>';
+    }));
+  }
   // ⑬ 行動方案：每張表下面的「→ 怎麼做」＋最上面依人整理
   const ACT_KIND = {
     share: ['🏆', '請他分享'], listen: ['🎧', '優先聽 CALL（通時有、轉換低）'], more: ['📈', '轉換好、通時少 → 鼓勵多打、多給名單'], list: ['🔍', '打很多但成交少'],
@@ -3030,9 +3121,11 @@ td > div { line-height: inherit; }
           `<td class="${bw.shortDays ? 'bad' : ''}">${bw.worst.label}${bw.shortDays ? ' ⚠' : ''}</td><td>${MX1(w.fin)}</td><td>${MXH(w.avgTT)}</td><td>${MX1(w.avgCnt)}</td><td>${w.expected}</td>` +
           `<td>${b.avgTT != null && w.avgTT != null ? (b.avgTT >= w.avgTT ? '+' : '-') + MXH(Math.abs(b.avgTT - w.avgTT)) : '—'}</td><td>${b.avgCnt != null && w.avgCnt != null ? (b.avgCnt >= w.avgCnt ? '+' : '') + MX1(b.avgCnt - w.avgCnt) : '—'}</td><td>${b.perDay != null && w.perDay != null ? '+' + MX1(b.perDay - w.perDay) : '—'}</td></tr>`; }).join('');
     renderActions(X, mo.ym, label);
+    renderCmp(X, mo.ym);
     $('mxBWNote').innerHTML = '差的「通時、通數」是正的＝業績好的那個月打得比較多。⚠＝那個月上班天數明顯比較少（例如 2 工），比「每天 FYP」比較公平。' + (dayNotes.length ? '<br>' + dayNotes.join('<br>') : '');
   }
   $('mxMonth').addEventListener('change', () => { store.set('mxMonth', $('mxMonth').value); renderMix(); });
+  $('mxCmpWho').addEventListener('change', renderMix);
   // 行動方案的複製：格子裡有換行，自己組（每格帶樣式，Outlook 才認得）
   $('cpMxAct').addEventListener('click', async () => {
     const tb = $('mxActTable'); if (!tb) return;
