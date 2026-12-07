@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 10:54</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 12:34</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -188,7 +188,7 @@
     </div>
     <div id="lrMsg" class="msg"></div>
     <div id="lrBody" class="hidden">
-      <div class="note">黃底＝促成率高於保險科平均；👍＝促成率 &gt; 3%；💪 秀肌肉＝平均撥打次數低於保險科平均（有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
+      <div class="note">黃底＝促成率高於保險科平均；促成率後面的 👍＝促成率 &gt; 3%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均，有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
       <div class="row" style="margin-top:12px">
         <button id="cpLr">複製表格（貼到 Outlook）</button>
         <button class="light" id="dlLr">存檔 名單促成率（Excel）</button>
@@ -1609,7 +1609,10 @@ td > div { line-height: inherit; }
   const LR_GOOD = 0.03; // 讚：促成率 > 3%
   const LR_LIKE = '👍';
   const LR_MUSCLE = '💪'; // 秀肌肉（使用者 2026-12-07 要求改成圖案）
-  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；👍＝促成率 > ${LR_GOOD * 100}%；💪 秀肌肉＝平均撥打次數低於保險科平均（👍、💪 只看新卡）`;
+  // 圖案放在對應的格子後面（使用者 2026-12-07）：👍 → 促成率、💪 → 平均撥打次數；不另開「標記」欄
+  const LR_TAG_COL = { [LR_LIKE]: '促成率(F/B)', [LR_MUSCLE]: '平均撥打次數(C/B)' };
+  const lrTag = (x, h) => x.tags.filter(t => LR_TAG_COL[t] === h).join('');
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均）（👍、💪 只看新卡）`;
   // 表格上方的判斷句（只看新卡），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   function listRateNotes(blocks) {
     const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
@@ -1718,7 +1721,7 @@ td > div { line-height: inherit; }
     blocks.forEach(b => { const k = lrSheetName(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); });
     for (const [sn, bs] of groups) {
       const ws = wb.addWorksheet(sn);
-      const maxC = Math.max(...bs.map(b => b.cols.length)) + 1; // 最後一欄：標記
+      const maxC = Math.max(...bs.map(b => b.cols.length));
       ws.columns = Array.from({ length: maxC }, (_, i) => ({ width: i === 0 ? 9.44 : i === 8 ? 11.66 : 13 }));
       let r = 1;
       const notes = listRateNotes(bs);
@@ -1730,22 +1733,23 @@ td > div { line-height: inherit; }
       for (const b of bs) {
         const n = b.cols.length;
         ws.getCell(r, 1).value = b.title; ws.getCell(r, 1).font = F(12); r++;
-        [...b.cols, '標記'].forEach((h, i) => { const c = ws.getCell(r, i + 1); c.value = h; c.font = F(10, { bold: true }); c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = BD; });
+        b.cols.forEach((h, i) => { const c = ws.getCell(r, i + 1); c.value = h; c.font = F(10, { bold: true }); c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = BD; });
         ws.getRow(r).height = 41.4; r++;
         const put = (vals, opt = {}) => {
           vals.forEach((v, i) => {
             const c = ws.getCell(r, i + 2); c.value = v == null ? 0 : v; c.font = F(10); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD;
-            if (LR_PCT.has(b.cols[i + 1])) c.numFmt = '0.00%';
+            const tg = opt.x ? lrTag(opt.x, b.cols[i + 1]) : '';
+            if (LR_PCT.has(b.cols[i + 1])) c.numFmt = tg ? `0.00%" ${tg}"` : '0.00%';
+            else if (tg) c.numFmt = `General" ${tg}"`; // 數字照樣是數字，只是後面顯示圖案
             if (opt.hi) c.fill = YEL;
           });
         };
         for (const x of b.rows) {
           const a = ws.getCell(r, 1); a.value = x.name; a.font = F(10); a.alignment = { horizontal: 'center', vertical: 'middle' }; a.border = BD; if (x.hi) a.fill = YEL;
-          put(x.vals, { hi: x.hi });
-          const t = ws.getCell(r, n + 1); t.value = x.tags.join(' '); t.font = F(10, { bold: true, color: { argb: 'FFFF0000' } }); t.alignment = { horizontal: 'center', vertical: 'middle' }; t.border = BD; if (x.hi) t.fill = YEL;
+          put(x.vals, { hi: x.hi, x });
           r++;
         }
-        const a = ws.getCell(r, 1); a.border = BD; put(b.total); ws.getCell(r, n + 1).border = BD; r++;
+        const a = ws.getCell(r, 1); a.border = BD; put(b.total); r++;
         if (b.avg) {
           const red = { argb: 'FFFF0000' };
           const d = ws.getCell(r, 4); d.value = b.avg.calls; d.font = F(10, { color: red }); d.alignment = { horizontal: 'center' }; d.border = BD;
@@ -1771,18 +1775,17 @@ td > div { line-height: inherit; }
     return head + blocks.map(b => {
       const n = b.cols.length, yel = 'background:#ffff00;';
       return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
-        `<tr>${[...b.cols, '標記'].map(h => `<td style="${cell}font-weight:bold">${escH(h)}</td>`).join('')}</tr>` +
-        b.rows.map(x => `<tr>${[`<td style="${cell}${x.hi ? yel : ''}">${escH(x.name)}</td>`, ...x.vals.map((v, i) => `<td style="${cell}${x.hi ? yel : ''}">${f(v, b.cols[i + 1])}</td>`),
-          `<td style="${cell}${x.hi ? yel : ''}color:#ff0000;font-weight:bold">${escH(x.tags.join(' '))}</td>`].join('')}</tr>`).join('') +
-        `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}<td style="${cell}"></td></tr>` +
-        (b.avg ? `<tr>${Array.from({ length: n + 1 }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
+        `<tr>${b.cols.map(h => `<td style="${cell}font-weight:bold">${escH(h)}</td>`).join('')}</tr>` +
+        b.rows.map(x => `<tr>${[`<td style="${cell}${x.hi ? yel : ''}">${escH(x.name)}</td>`, ...x.vals.map((v, i) => `<td style="${cell}${x.hi ? yel : ''}">${f(v, b.cols[i + 1])}${(t => t ? ' ' + t : '')(lrTag(x, b.cols[i + 1]))}</td>`)].join('')}</tr>`).join('') +
+        `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}</tr>` +
+        (b.avg ? `<tr>${Array.from({ length: n }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
         '</table>';
     }).join('') + `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">${escH(LR_LEGEND)}</p>`;
   }
   function listRateText(blocks) {
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
     const notes = listRateNotes(blocks);
-    return (notes.length ? '判斷：\r\n' + notes.map(s => '・' + s).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join(' ')].join('\t')),
+    return (notes.length ? '判斷：\r\n' + notes.map(s => '・' + s).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, b.cols.join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1]) + (t => t ? ' ' + t : '')(lrTag(x, b.cols[i + 1])))].join('\t')),
       ['', ...b.total.map((v, i) => f(v, b.cols[i + 1]))].join('\t'), ...(b.avg ? [`保險科平均\t平均撥打次數 ${b.avg.calls}\t促成率 ${f(b.avg.rate, '促成率(F/B)')}`] : [])].join('\r\n')).join('\r\n\r\n');
   }
 
