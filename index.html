@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.06 11:58</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 10:54</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -144,7 +144,7 @@
     <div id="warn" class="msg"></div>
     <div style="overflow-x:auto"><table id="preview"></table></div>
     <div class="row" style="margin-top:16px">
-      <button id="dl">存檔 新契約送件紀錄表</button>
+      <button id="dl">存檔＋列印 新契約送件紀錄表</button>
       <span id="dlMsg" class="note"></span>
     </div>
   </section>
@@ -188,7 +188,7 @@
     </div>
     <div id="lrMsg" class="msg"></div>
     <div id="lrBody" class="hidden">
-      <div class="note">黃底＝促成率高於保險科平均；讚＝促成率 &gt; 3%；秀肌肉＝平均撥打次數低於保險科平均（有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
+      <div class="note">黃底＝促成率高於保險科平均；👍＝促成率 &gt; 3%；💪 秀肌肉＝平均撥打次數低於保險科平均（有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
       <div class="row" style="margin-top:12px">
         <button id="cpLr">複製表格（貼到 Outlook）</button>
         <button class="light" id="dlLr">存檔 名單促成率（Excel）</button>
@@ -1565,28 +1565,42 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     const W = widths.reduce((a, b) => a + b, 0), H = heights.reduce((a, b) => a + b, 0) * 96 / 72;
     return { W, H, html: `<table style="width:${W}px"><colgroup>${widths.map(w => `<col style="width:${w}px">`).join('')}</colgroup>${rows}</table>` };
   }
-  // 多個活頁簿（每個一頁）→ 一份可以直接列印的網頁
-  async function sidePrintHtml(buffers, title) {
-    const P = PRINT_PAGE, mm = 96 / 25.4;
-    const availW = (P.wMm - P.lr * 2 * 25.4) * mm - 2, availH = (P.hMm - P.tb * 2 * 25.4) * mm - 2;
-    const pages = [];
-    for (const buf of buffers) {
-      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-      const t = sheetPrintTable(wb.worksheets[0], 29, 14); // 列印範圍 A1:N29（照原檔）
+  // 幾張表（每張一頁）→ 一份可以直接列印的網頁。P：紙張 mm、四邊邊界 in、縮放上限、是否水平置中
+  function printPagesHtml(tables, P, title) {
+    const mm = 96 / 25.4;
+    const availW = (P.wMm - (P.left + P.right) * 25.4) * mm - 2, availH = (P.hMm - (P.top + P.bottom) * 25.4) * mm - 2;
+    const pages = tables.map(t => {
       const z = Math.min(P.scale, availW / t.W, availH / t.H);
-      pages.push(`<div class="pg"><div style="zoom:${z.toFixed(4)}">${t.html}</div></div>`);
-    }
-    return `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || '側聽紀錄表')}</title><style>
+      return `<div class="pg"><div style="zoom:${z.toFixed(4)}${P.hCenter ? `;width:${t.W}px;margin:0 auto` : ''}">${t.html}</div></div>`;
+    });
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title || '列印')}</title><style>
 /* 紙張邊界設 0：瀏覽器就沒有地方印頁首頁尾（網址、日期），預設就不會印出網址；原本的邊界改用 .pg 的 padding */
 @page { size: A4 landscape; margin: 0; }
 html, body { margin: 0; background: #fff; color: #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.pg { box-sizing: border-box; width: ${P.wMm}mm; height: ${P.hMm - 0.5}mm; padding: ${P.tb}in ${P.lr}in; overflow: hidden; page-break-after: always; break-after: page; }
+.pg { box-sizing: border-box; width: ${P.wMm}mm; height: ${P.hMm - 0.5}mm; padding: ${P.top}in ${P.right}in ${P.bottom}in ${P.left}in; overflow: hidden; page-break-after: always; break-after: page; }
 .pg:last-child { page-break-after: auto; break-after: auto; }
 table { table-layout: fixed; border-collapse: collapse; font-family: "新細明體", PMingLiU, serif; font-size: 12pt; }
 td { padding: 0 2px; overflow: visible; line-height: 1.15; }
 td > div { line-height: inherit; }
 </style></head><body>${pages.join('')}</body></html>`;
+  }
+  // 側聽：多個活頁簿（每個一頁）
+  async function sidePrintHtml(buffers, title) {
+    const P = PRINT_PAGE, tables = [];
+    for (const buf of buffers) {
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+      tables.push(sheetPrintTable(wb.worksheets[0], 29, 14)); // 列印範圍 A1:N29（照原檔）
+    }
+    return printPagesHtml(tables, { wMm: P.wMm, hMm: P.hMm, top: P.tb, bottom: P.tb, left: P.lr, right: P.lr, scale: P.scale }, title || '側聽紀錄表');
+  }
+  // 新契約送件紀錄表：印有用到的「新契約」「新契約 (2)」，範圍 A1:J19；版面照範本（A4 橫、上 0.5cm 下 2.5cm 左右 0.5cm、水平置中、100%）
+  async function newContractPrintHtml(buf, nCases, title) {
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+    const n = Math.max(1, Math.ceil(nCases / PAGE_ROWS)), tables = [];
+    PAGES.slice(0, n).forEach(name => { const ws = wb.getWorksheet(name); if (ws) tables.push(sheetPrintTable(ws, FIRST_ROW + PAGE_ROWS - 1, 10)); });
+    const m = (wb.getWorksheet(PAGES[0]).pageSetup || {}).margins || {};
+    return printPagesHtml(tables, { wMm: 297, hMm: 210, top: m.top ?? 0.197, bottom: m.bottom ?? 0.984, left: m.left ?? 0.197, right: m.right ?? 0.197, scale: 1, hCenter: true }, title || '新契約送件紀錄表');
   }
 
   // ---------- 名單促成率：A＝名單狀況查詢(名單)新_日期_專案代碼.xls（一個專案一個檔）＋ 專案執行成效.xlsx（保險科平均） ----------
@@ -1594,17 +1608,18 @@ td > div { line-height: inherit; }
   const LR_PCT = new Set(['接通率(D/B)', '接觸率(E/B)', '促成率(F/B)', '接觸促成率(F/E)']);
   const LR_GOOD = 0.03; // 讚：促成率 > 3%
   const LR_LIKE = '👍';
-  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；👍＝促成率 > ${LR_GOOD * 100}%；秀肌肉＝平均撥打次數低於保險科平均（👍、秀肌肉只看新卡）`;
+  const LR_MUSCLE = '💪'; // 秀肌肉（使用者 2026-12-07 要求改成圖案）
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；👍＝促成率 > ${LR_GOOD * 100}%；💪 秀肌肉＝平均撥打次數低於保險科平均（👍、💪 只看新卡）`;
   // 表格上方的判斷句（只看新卡），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   function listRateNotes(blocks) {
     const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
     for (const b of blocks) {
       if (!b.newCard) continue;
       for (const x of b.rows) {
-        const good = x.tags.includes(LR_LIKE), low = x.tags.includes('秀肌肉'), who = `${short(x.name)} ${b.code}（${b.name}）`;
+        const good = x.tags.includes(LR_LIKE), low = x.tags.includes(LR_MUSCLE), who = `${short(x.name)} ${b.code}（${b.name}）`;
         if (good && low) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}），平均只打 ${r2(x.calls)} 次（科平均 ${b.avg.calls} 次），手上還有的話可以多打幾次`);
         else if (good) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}）${LR_LIKE}`);
-        else if (low) out.push(`${who}平均只打 ${r2(x.calls)} 次，低於科平均 ${b.avg.calls} 次，手上還有的話可以多打幾次秀肌肉`);
+        else if (low) out.push(`${who}平均只打 ${r2(x.calls)} 次，低於科平均 ${b.avg.calls} 次，手上還有的話可以多打幾次${LR_MUSCLE}`);
       }
     }
     return out;
@@ -1686,7 +1701,7 @@ td > div { line-height: inherit; }
         const v = x.vals, given = v[0] || 0, used = v[1] || 0, calls = v[2] || 0, rate = v[8] || 0;
         const tags = [];
         if (newCard && rate > LR_GOOD) tags.push(LR_LIKE);
-        if (newCard && avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push('秀肌肉');
+        if (newCard && avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push(LR_MUSCLE);
         return { name: x.name, vals: v.slice(0, cols.length - 1), hi: pom ? given > 0 : !!(avg && rate > avg.rate), tags, rate, calls };
       });
       return { code: L.code, name: p ? p.name : '', pom, newCard, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null };
@@ -1727,7 +1742,7 @@ td > div { line-height: inherit; }
         for (const x of b.rows) {
           const a = ws.getCell(r, 1); a.value = x.name; a.font = F(10); a.alignment = { horizontal: 'center', vertical: 'middle' }; a.border = BD; if (x.hi) a.fill = YEL;
           put(x.vals, { hi: x.hi });
-          const t = ws.getCell(r, n + 1); t.value = x.tags.join('、'); t.font = F(10, { bold: true, color: { argb: 'FFFF0000' } }); t.alignment = { horizontal: 'center', vertical: 'middle' }; t.border = BD; if (x.hi) t.fill = YEL;
+          const t = ws.getCell(r, n + 1); t.value = x.tags.join(' '); t.font = F(10, { bold: true, color: { argb: 'FFFF0000' } }); t.alignment = { horizontal: 'center', vertical: 'middle' }; t.border = BD; if (x.hi) t.fill = YEL;
           r++;
         }
         const a = ws.getCell(r, 1); a.border = BD; put(b.total); ws.getCell(r, n + 1).border = BD; r++;
@@ -1758,7 +1773,7 @@ td > div { line-height: inherit; }
       return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
         `<tr>${[...b.cols, '標記'].map(h => `<td style="${cell}font-weight:bold">${escH(h)}</td>`).join('')}</tr>` +
         b.rows.map(x => `<tr>${[`<td style="${cell}${x.hi ? yel : ''}">${escH(x.name)}</td>`, ...x.vals.map((v, i) => `<td style="${cell}${x.hi ? yel : ''}">${f(v, b.cols[i + 1])}</td>`),
-          `<td style="${cell}${x.hi ? yel : ''}color:#ff0000;font-weight:bold">${escH(x.tags.join('、'))}</td>`].join('')}</tr>`).join('') +
+          `<td style="${cell}${x.hi ? yel : ''}color:#ff0000;font-weight:bold">${escH(x.tags.join(' '))}</td>`].join('')}</tr>`).join('') +
         `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}<td style="${cell}"></td></tr>` +
         (b.avg ? `<tr>${Array.from({ length: n + 1 }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
         '</table>';
@@ -1767,7 +1782,7 @@ td > div { line-height: inherit; }
   function listRateText(blocks) {
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
     const notes = listRateNotes(blocks);
-    return (notes.length ? '判斷：\r\n' + notes.map(s => '・' + s).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join('、')].join('\t')),
+    return (notes.length ? '判斷：\r\n' + notes.map(s => '・' + s).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, [...b.cols, '標記'].join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1])), x.tags.join(' ')].join('\t')),
       ['', ...b.total.map((v, i) => f(v, b.cols[i + 1]))].join('\t'), ...(b.avg ? [`保險科平均\t平均撥打次數 ${b.avg.calls}\t促成率 ${f(b.avg.rate, '促成率(F/B)')}`] : [])].join('\r\n')).join('\r\n\r\n');
   }
 
@@ -1922,7 +1937,7 @@ td > div { line-height: inherit; }
   }
 
   const newContractTitle = (group, ext, d) => header('直效新契約送件紀錄表', group, ext, rocDot(d));
-  G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, PAGE_ROWS,
+  G.Core = { QUOTES, quoteOf, newContractTitle, ymd, parseYmd, isWorkday, nextWorkday, prevWorkday, auditDay, rocDot, identifyFile, parseAudit, buildNewContract, newContractPrintHtml, PAGE_ROWS,
     parseKpi, kpiDate, histRecords, histAnalyze, HIST_TT, HIST_TT2, HIST_CALLS, CALLS_MIN, callsMin, callsOf, callsEdited, callsFor, callsLow, talkRules, firstDeadline, talkTarget, buildTalkTime, hms, LEAVES, LEAVE_KEYS, MORNING, morningOf, isMorningFile, buildEmail, parsePerf, UNDEV_HEAD, parseUndev, parseYearPerf, yearGroupStat, yearYm, mixAnalyze, mixActions, compareBest, identifyListStatus, isProjPerf, parseListStatus, parseProjPerf, lrTitle, listRateBlocks, buildListRate, listRateHtml, listRateText, listRateNotes, lrSheetName, listenCall, morningReport, WORK_MONTHS, workMonthOf, zipNames, parseRecName, sideDateOf, buildSideListen, sideFiles, sidePrintHtml, callsFlag };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -2492,7 +2507,14 @@ td > div { line-height: inherit; }
     $('dl').disabled = true;
     try {
       const f = await makeNewContract();
-      $('dlMsg').textContent = await saveXlsx(f.buf, f.name);
+      const msg = await saveXlsx(f.buf, f.name);
+      if (msg.startsWith('已取消')) { $('dlMsg').textContent = msg + '，沒有列印'; }
+      else {
+        // 存完接著列印（使用者 2026-12-07：存檔後就是要印）；網頁不能叫 Excel 打開，所以照範本版面自己畫一份來印
+        const n = audit.cases.filter(x => !x.removed).length;
+        await printDoc(await Core.newContractPrintHtml(f.buf, n, f.name.replace(/\.xlsx$/, '')));
+        $('dlMsg').textContent = msg + '；已開列印視窗';
+      }
     } catch (err) { $('dlMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
     $('dl').disabled = false;
   });
@@ -2508,6 +2530,16 @@ td > div { line-height: inherit; }
     return { name: `${opt.morning ? '早上通時表格' : '通時表格'}_${Core.rocDot(opt.date)}.xlsx`, buf: await Core.buildTalkTime(kpiPeople(), opt) };
   }
 
+  // 列印：在看不到的框裡放一份網頁，叫出 Edge 的列印視窗
+  async function printDoc(html) {
+    const old = document.getElementById('printFrame'); if (old) old.remove();
+    const f = document.createElement('iframe');
+    f.id = 'printFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    try { await f.contentDocument.fonts.ready; } catch (e) {}
+    f.contentWindow.focus(); f.contentWindow.print();
+  }
   // 存檔：Edge 跳出「另存新檔」視窗自己選資料夾（會記得上次的位置）
   async function saveXlsx(buf, name) {
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2976,7 +3008,7 @@ td > div { line-height: inherit; }
     $('lrOutMsg').textContent = '';
     if (!lrLists.size) return;
     const bl = lrBlocks(), miss = bl.filter(b => !b.avg).map(b => b.code);
-    $('lrTable').innerHTML = (miss.length ? `<div class="warn">⚠ ${miss.join('、')} 沒有保險科平均（請一起放入含這個專案的「專案執行成效」），這些區塊不會標黃底和秀肌肉</div>` : '') + Core.listRateHtml(bl);
+    $('lrTable').innerHTML = (miss.length ? `<div class="warn">⚠ ${miss.join('、')} 沒有保險科平均（請一起放入含這個專案的「專案執行成效」），這些區塊不會標黃底和 💪</div>` : '') + Core.listRateHtml(bl);
   }
   $('cpLr').addEventListener('click', async () => {
     const bl = lrBlocks();
@@ -3190,13 +3222,7 @@ td > div { line-height: inherit; }
       const d = fromInput($('sideDate').value), opt = { date: d, group: $('sideGroup').value.trim() }, list = Core.sideFiles(side.recs, d), bufs = [];
       for (const x of list) bufs.push(await Core.buildSideListen(SIDE_TPL, x.recs, opt));
       const html = await Core.sidePrintHtml(bufs, list[0].name.replace(/\.xlsx$/, ''));
-      const old = document.getElementById('sidePrintFrame'); if (old) old.remove();
-      const f = document.createElement('iframe');
-      f.id = 'sidePrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-      document.body.appendChild(f);
-      f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-      try { await f.contentDocument.fonts.ready; } catch (e) {}
-      f.contentWindow.focus(); f.contentWindow.print();
+      await printDoc(html);
       $('sideSaveMsg').textContent = `已開列印視窗（${list.length} 頁）。第一次印請把「頁首及頁尾」取消勾選，Edge 會記住`;
     } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
     $('sidePrint').disabled = false;
