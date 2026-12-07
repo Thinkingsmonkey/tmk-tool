@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 12:34</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 18:23</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1612,8 +1612,9 @@ td > div { line-height: inherit; }
   // 圖案放在對應的格子後面（使用者 2026-12-07）：👍 → 促成率、💪 → 平均撥打次數；不另開「標記」欄
   const LR_TAG_COL = { [LR_LIKE]: '促成率(F/B)', [LR_MUSCLE]: '平均撥打次數(C/B)' };
   const lrTag = (x, h) => x.tags.filter(t => LR_TAG_COL[t] === h).join('');
-  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均）（👍、💪 只看新卡）`;
-  // 表格上方的判斷句（只看新卡），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
+  const LR_TAG_PROJ = /新卡|超模/;
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均）`;
+  // 表格上方的判斷句（只看新卡、超模），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   function listRateNotes(blocks) {
     const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
     for (const b of blocks) {
@@ -1699,7 +1700,7 @@ td > div { line-height: inherit; }
       const cols = LR_HEAD.slice(0, pom ? 11 : 10);
       const avg = p && p.rate != null ? { calls: p.calls, rate: p.rate } : null;
       // 規則（使用者 2026-12-06 確認）：POM＝有分配到名單就黃底、不標記；新卡＝促成率高於保險科平均黃底，再標 👍／秀肌肉；其他專案只標黃底
-      const newCard = /新卡/.test(p ? p.name : '');
+      const newCard = LR_TAG_PROJ.test(p ? p.name : ''); // 會標 👍／💪 的專案：新卡、超模（使用者 2026-12-07 加超模）
       const rows = L.people.map(x => {
         const v = x.vals, given = v[0] || 0, used = v[1] || 0, calls = v[2] || 0, rate = v[8] || 0;
         const tags = [];
