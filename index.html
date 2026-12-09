@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.07 18:23</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.09 08:37</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1523,7 +1523,9 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     medium: '2px solid', mediumDashed: '2px dashed', mediumDashDot: '2px dashed', mediumDashDotDot: '2px dotted', slantDashDot: '2px dashed', thick: '3px solid', double: '3px double' };
   const cssBorder = (side, b) => b && b.style && BORDER_CSS[b.style] ? `border-${side}:${BORDER_CSS[b.style]} ${cssColor(b.color) || '#000'};` : '';
   const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function sheetPrintTable(ws, lastRow, lastCol) {
+  // opt.from：從第幾列開始（分頁用）；opt.sx／sy：欄寬／列高的縮放（對齊 Excel 實際列印的大小）
+  function sheetPrintTable(ws, lastRow, lastCol, opt = {}) {
+    const from = opt.from || 1, sx = opt.sx || 1, sy = opt.sy || 1;
     const merges = {}; // 左上角 'r,c' → {r2,c2}；被合併掉的格子記 true
     const covered = new Set();
     Object.values(ws._merges || {}).forEach(m => {
@@ -1531,10 +1533,10 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       merges[`${top},${left}`] = { bottom, right };
       for (let r = top; r <= bottom; r++) for (let c = left; c <= right; c++) if (r !== top || c !== left) covered.add(`${r},${c}`);
     });
-    const widths = []; for (let c = 1; c <= lastCol; c++) widths.push(colPx(ws.getColumn(c).width));
-    const heights = []; for (let r = 1; r <= lastRow; r++) heights.push(ws.getRow(r).height || (ws.properties && ws.properties.defaultRowHeight) || 16.5);
+    const widths = []; for (let c = 1; c <= lastCol; c++) widths.push(colPx(ws.getColumn(c).width) * sx);
+    const heights = []; for (let r = 1; r <= lastRow; r++) heights.push((ws.getRow(r).height || (ws.properties && ws.properties.defaultRowHeight) || 16.5) * sy);
     let rows = '';
-    for (let r = 1; r <= lastRow; r++) {
+    for (let r = from; r <= lastRow; r++) {
       let tds = '';
       for (let c = 1; c <= lastCol; c++) {
         if (covered.has(`${r},${c}`)) continue;
@@ -1562,7 +1564,7 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       }
       rows += `<tr style="height:${heights[r - 1]}pt">${tds}</tr>`;
     }
-    const W = widths.reduce((a, b) => a + b, 0), H = heights.reduce((a, b) => a + b, 0) * 96 / 72;
+    const W = widths.reduce((a, b) => a + b, 0), H = heights.slice(from - 1).reduce((a, b) => a + b, 0) * 96 / 72;
     return { W, H, html: `<table style="width:${W}px"><colgroup>${widths.map(w => `<col style="width:${w}px">`).join('')}</colgroup>${rows}</table>` };
   }
   // 幾張表（每張一頁）→ 一份可以直接列印的網頁。P：紙張 mm、四邊邊界 in、縮放上限、是否水平置中
@@ -1598,9 +1600,22 @@ td > div { line-height: inherit; }
   async function newContractPrintHtml(buf, nCases, title) {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
     const n = Math.max(1, Math.ceil(nCases / PAGE_ROWS)), tables = [];
-    PAGES.slice(0, n).forEach(name => { const ws = wb.getWorksheet(name); if (ws) tables.push(sheetPrintTable(ws, FIRST_ROW + PAGE_ROWS - 1, 10)); });
     const m = (wb.getWorksheet(PAGES[0]).pageSetup || {}).margins || {};
-    return printPagesHtml(tables, { wMm: 297, hMm: 210, top: m.top ?? 0.197, bottom: m.bottom ?? 0.984, left: m.left ?? 0.197, right: m.right ?? 0.197, scale: 1, hCenter: true }, title || '新契約送件紀錄表');
+    const P = { wMm: 297, hMm: 210, top: m.top ?? 0.197, bottom: m.bottom ?? 0.984, left: m.left ?? 0.197, right: m.right ?? 0.197, scale: 1, hCenter: true };
+    // 照 Excel 預覽列印：實際大小（不縮小），一頁放不下就換頁（使用者 2026-12-09 給的 Excel 預覽：第 1 頁到第 7 筆，共 2 頁）。
+    // 實際列印的欄寬約是螢幕換算的 0.9、列高約 0.98（拿 Excel 預覽量的）
+    const SX = 0.9, SY = 0.98, last = FIRST_ROW + PAGE_ROWS - 1, availPt = (P.hMm / 25.4 - P.top - P.bottom) * 72 - 2;
+    PAGES.slice(0, n).forEach(name => {
+      const ws = wb.getWorksheet(name); if (!ws) return;
+      const h = r => (ws.getRow(r).height || 16.5) * SY;
+      let from = 1, used = 0;
+      for (let r = 1; r <= last; r++) {
+        if (used + h(r) > availPt && r > from) { tables.push(sheetPrintTable(ws, r - 1, 10, { from, sx: SX, sy: SY })); from = r; used = 0; }
+        used += h(r);
+      }
+      tables.push(sheetPrintTable(ws, last, 10, { from, sx: SX, sy: SY }));
+    });
+    return printPagesHtml(tables, P, title || '新契約送件紀錄表');
   }
 
   // ---------- 名單促成率：A＝名單狀況查詢(名單)新_日期_專案代碼.xls（一個專案一個檔）＋ 專案執行成效.xlsx（保險科平均） ----------
