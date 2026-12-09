@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.09 08:37</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.09 08:45</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -2000,7 +2000,7 @@ td > div { line-height: inherit; }
       } else {
         $('cfgMsg').innerHTML = '<span class="err">✖ 這個瀏覽器不能開「另存新檔」視窗，請用 Edge 最新版打開工具</span>';
       }
-    } catch (err) { $('cfgMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('cfgMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
   });
   $('cfgIn').addEventListener('click', () => $('cfgFile').click());
   $('cfgFile').addEventListener('change', async e => {
@@ -2014,7 +2014,7 @@ td > div { line-height: inherit; }
     try {
       Object.keys(cfgCollect()).forEach(k => localStorage.removeItem('tmk.' + k));
       Object.entries(obj.data).forEach(([k, v]) => localStorage.setItem('tmk.' + k, String(v)));
-    } catch (err) { $('cfgMsg').innerHTML = `<span class="err">✖ 寫入失敗：${esc(err.message)}</span>`; return; }
+    } catch (err) { $('cfgMsg').innerHTML = `<span class="err">✖ 寫入失敗：${esc(zhErr(err))}</span>`; return; }
     alert(`已匯入 ${n} 項設定，按「確定」後頁面會重新整理，再把今天的檔案拖進來就好。`);
     location.reload();
   });
@@ -2025,6 +2025,27 @@ td > div { line-height: inherit; }
   const auditUse = () => audit && { ...audit, cases: keptCases(), day: Core.auditDay(audit, CAL) };
   const toInput = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const fromInput = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  // 錯誤訊息一律中文（使用者 2026-12-09）：瀏覽器、讀檔元件丟出來的英文錯誤翻成中文，並說要怎麼處理
+  const ERR_ZH = {
+    NoModificationAllowedError: '檔案寫不進去：這個檔案可能正在 Excel 裡開著。請先關掉 Excel 裡的這個檔案再按一次，或存成別的檔名',
+    NotReadableError: '檔案讀不到：可能正在被其他程式使用（例如 Excel 開著）。請關掉後再試一次',
+    NotAllowedError: '瀏覽器不允許存到這個位置。請換一個資料夾（例如「文件」或「桌面」）再存一次',
+    NotFoundError: '找不到這個檔案或資料夾，可能已經被移動或刪除。請再選一次',
+    SecurityError: '瀏覽器的安全設定擋住了這個動作。請用 Edge 打開工具網址再試一次',
+    InvalidStateError: '檔案在處理途中被改動了，請再按一次',
+    QuotaExceededError: '空間不夠：電腦硬碟或瀏覽器的儲存空間滿了',
+    TypeMismatchError: '檔案類型不對，請確認選的是 Excel 檔',
+    EncodingError: '檔案內容讀不懂（編碼錯誤），請確認檔案沒有損壞',
+  };
+  function zhErr(err) {
+    const name = err && err.name, msg = String((err && err.message) || err || '');
+    if (ERR_ZH[name]) return ERR_ZH[name];
+    if (/[一-鿿]/.test(msg)) return msg; // 本來就是中文（工具自己寫的訊息）
+    if (/zip|corrupt|unsupported file|end of data|not a valid|cfb|header signature|can't find end of central directory/i.test(msg)) return '檔案格式讀不懂：可能不是正確的 Excel 檔，或檔案已損壞。請從系統重新匯出一次';
+    if (/password|encrypt/i.test(msg)) return '這個檔案有加密或密碼保護，請先在 Excel 取消密碼再放進來';
+    if (/out of memory|allocation failed/i.test(msg)) return '檔案太大，記憶體不夠。請關掉其他分頁後再試一次';
+    return '發生預期外的錯誤，請把這段訊息截圖給我（原始訊息：' + msg + '）';
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const drop = $('drop');
@@ -2059,7 +2080,7 @@ td > div { line-height: inherit; }
           if (!team().manager) throw new Error('請先在 ① 基本設定填「業務襄理」（你的名字），工具才知道要挑哪一組');
           undev = { ...Core.parseUndev(await f.arrayBuffer(), team().manager), fileName: f.name };
         }
-      } catch (err) { notes.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
+      } catch (err) { notes.push(`<div class="err">✖ ${esc(f.name)}：${esc(zhErr(err))}</div>`); }
     }
     $('file').value = ''; // 讓同一個檔案移除後還能再選一次
     render();
@@ -2271,7 +2292,7 @@ td > div { line-height: inherit; }
     if (!perf) { $('amOut').classList.toggle('hidden', !audit); $('amNeed').textContent = '還要放入：保險業績(舉績、預估核實)報表'; $('amBody').classList.add('hidden'); return; }
     $('amOut').classList.remove('hidden'); $('amBody').classList.remove('hidden');
     $('amNeed').textContent = audit ? '' : 'ℹ 沒有放審核作業：昨天剛進的件不會算進舉績';
-    let r; try { r = amData(); } catch (e) { $('amWarn').innerHTML = `<div class="err">✖ ${esc(e.message)}</div>`; $('amGroup').innerHTML = ''; $('amRemind').innerHTML = ''; return; }
+    let r; try { r = amData(); } catch (e) { $('amWarn').innerHTML = `<div class="err">✖ ${esc(zhErr(e))}</div>`; $('amGroup').innerHTML = ''; $('amRemind').innerHTML = ''; return; }
     $('amFormula').textContent = `→ 舉績目標＝核實目標（沒填＝職級）÷ ${(r.factor).toFixed(3)}（例：50P 要舉績 ${fmtP(50 / r.factor)}P）`;
     const hsPct = $('hsRate').value, cxPct = $('cxRate').value;
     $('amRule').innerHTML = `<ul>` +
@@ -2534,7 +2555,7 @@ td > div { line-height: inherit; }
         await printDoc(await Core.newContractPrintHtml(f.buf, n, f.name.replace(/\.xlsx$/, '')));
         $('dlMsg').textContent = msg + '；已開列印視窗';
       }
-    } catch (err) { $('dlMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('dlMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
     $('dl').disabled = false;
   });
 
@@ -2845,7 +2866,7 @@ td > div { line-height: inherit; }
       try {
         const ar = amData(), html = amGroupHtml(ar, true), box = document.createElement('div'); box.innerHTML = html;
         parts.push({ name: '早上報表', html, text: box.innerText, quote: ar.quote });
-      } catch (e) { skip.push('早上報表（' + e.message + '）'); }
+      } catch (e) { skip.push('早上報表（' + zhErr(e) + '）'); }
     } else skip.push('早上報表（要有業績報表）');
     if (audit) parts.push({ name: '進件 EMAIL', html: emailTableHtml(), text: [EM_HEAD.join('\t'), ...keptCases().map(x => EM_KEY.map(k => x[k] ?? '').join('\t'))].join('\r\n') });
     else skip.push('進件 EMAIL（要有審核作業）');
@@ -2869,7 +2890,7 @@ td > div { line-height: inherit; }
     try {
       const f = await makeTalkTime();
       $('dlKpiMsg').textContent = await saveXlsx(f.buf, f.name);
-    } catch (err) { $('dlKpiMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('dlKpiMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
     $('dlKpi').disabled = false;
   });
 
@@ -2897,7 +2918,7 @@ td > div { line-height: inherit; }
       } else throw new Error('這個瀏覽器不能開「另存新檔」視窗，請用 Edge 最新版打開工具');
       $('dlAllMsg').innerHTML = `<span class="ok">✔ 已匯出 ${files.length} 個檔案：${files.map(f => esc(f.name)).join('、')}，${esc(where)}</span>` +
         (skip.length ? `<div class="warn">⚠ 沒匯出：${esc(skip.join('、'))}</div>` : '');
-    } catch (err) { $('dlAllMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('dlAllMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
     $('dlAll').disabled = false;
   });
 
@@ -2930,7 +2951,7 @@ td > div { line-height: inherit; }
         if (k.dates.length < 2) { msg.push(`<div class="warn">⚠ ${esc(f.name)} 只有一天的資料，是每日的檔，請放到「每日報表」②</div>`); continue; }
         const n = histAdd(Core.histRecords(k.people));
         msg.push(`<div class="ok">✔ ${esc(f.name)}：${Core.rocDot(Core.parseYmd(String(k.dates[0])))}~${Core.rocDot(Core.parseYmd(String(k.dates[k.dates.length - 1])))} 共 ${k.dates.length} 天、${n} 筆</div>`);
-      } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
+      } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(zhErr(err))}</div>`); }
     }
     $('histFileMsg').innerHTML = msg.join('');
     renderHist(); renderMix();
@@ -2945,7 +2966,7 @@ td > div { line-height: inherit; }
       yp = { ...Core.parseYearPerf(await f.arrayBuffer(), team().manager), file: f.name, mgr: team().manager };
       store.set('yperf', JSON.stringify(yp));
       $('yMsg').innerHTML = `<div class="ok">✔ ${esc(f.name)}：${yp.months.map(m => m.ym).join('、')}，目前組員 ${yp.members.length} 位</div>`;
-    } catch (err) { $('yMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`; }
+    } catch (err) { $('yMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(zhErr(err))}</div>`; }
     renderYear(); renderMix(); try { renderAm(); } catch (e) {}
   });
   const F1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
@@ -3017,7 +3038,7 @@ td > div { line-height: inherit; }
           lrLists.set(L.code, { ...L, fileName: f.name });
           msg.push(`<div class="ok">✔ ${esc(f.name)}：${L.code}，${L.people.length} 位</div>`);
         } else msg.push(`<div class="warn">⚠ 「${esc(f.name)}」不是名單狀況查詢或專案執行成效，已略過</div>`);
-      } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`); }
+      } catch (err) { msg.push(`<div class="err">✖ ${esc(f.name)}：${esc(zhErr(err))}</div>`); }
     }
     $('lrMsg').innerHTML = msg.join('');
     renderLr();
@@ -3037,7 +3058,7 @@ td > div { line-height: inherit; }
     try {
       const bl = lrBlocks(), d = [...lrLists.values()].map(L => L.date).filter(Boolean).sort().pop() || Core.ymd(new Date()) + '';
       $('lrOutMsg').textContent = await saveXlsx(await Core.buildListRate(bl), `名單促成率_${String(d).slice(4)}.xlsx`);
-    } catch (err) { $('lrOutMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('lrOutMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
   });
   $('clrLr').addEventListener('click', () => { lrLists = new Map(); lrProjs = {}; lrProjNote = []; $('lrMsg').innerHTML = ''; renderLr(); });
 
@@ -3214,7 +3235,7 @@ td > div { line-height: inherit; }
       if (!recs.length) w.push('<div class="err">✖ 壓縮檔裡沒有看得懂的錄音檔名</div>');
       else if (recs.length !== 3) w.push(`<div class="warn">⚠ 這次是 ${recs.length} 通（平常 3 通）：${recs.length > 3 ? '每 3 通做一個檔，會存成 ' + Math.ceil(recs.length / 3) + ' 個檔' : '沒有錄音的區塊會留空'}</div>`);
       $('sideMsg').innerHTML = w.join('');
-    } catch (err) { side = null; $('sideMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(err.message)}</div>`; }
+    } catch (err) { side = null; $('sideMsg').innerHTML = `<div class="err">✖ ${esc(f.name)}：${esc(zhErr(err))}</div>`; }
     renderSide();
   });
   function renderSide() {
@@ -3243,7 +3264,7 @@ td > div { line-height: inherit; }
       const html = await Core.sidePrintHtml(bufs, list[0].name.replace(/\.xlsx$/, ''));
       await printDoc(html);
       $('sideSaveMsg').textContent = `已開列印視窗（${list.length} 頁）。第一次印請把「頁首及頁尾」取消勾選，Edge 會記住`;
-    } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
     $('sidePrint').disabled = false;
   });
   $('sideSave').addEventListener('click', async () => {
@@ -3263,7 +3284,7 @@ td > div { line-height: inherit; }
         for (const f of files) { const h = await dir.getFileHandle(f.name, { create: true }); const w = await h.createWritable(); await w.write(new Blob([f.buf], { type: XLSX_TYPE })); await w.close(); }
         $('sideSaveMsg').textContent = `已存 ${files.length} 個檔到資料夾「${dir.name}」：${files.map(f => f.name).join('、')}（同名會覆蓋）`;
       }
-    } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(err.message)}</span>`; }
+    } catch (err) { $('sideSaveMsg').innerHTML = `<span class="err">✖ ${esc(zhErr(err))}</span>`; }
     $('sideSave').disabled = false;
   });
 
