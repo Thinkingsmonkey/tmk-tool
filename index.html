@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.09 08:45</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.11 10:07</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -307,7 +307,7 @@
     </label>
     <div class="row">
       <button id="cpAll">總複製（貼到 Outlook）</button>
-      <span class="note">順序：開頭文字 → 未開發名單 → 聽 CALL 人員 → 早上報表 → 進件 EMAIL → 通時表格，中間空一行；沒放檔案的區塊會跳過</span>
+      <span class="note">順序：開頭文字 → 聽 CALL 人員 → 未開發名單（名單到期日提醒） → 早上報表 → 進件 EMAIL → 通時表格，中間空一行；沒放檔案的區塊會跳過</span>
     </div>
     <div id="cpAllMsg" class="msg"></div>
   </section>
@@ -2854,14 +2854,14 @@ td > div { line-height: inherit; }
   $('cpHead').addEventListener('input', () => store.set('cpHead', $('cpHead').value));
   $('cpAll').addEventListener('click', async () => {
     const parts = [], skip = [];
-    // 開頭文字之後：⑩ 未開發名單
-    if (undev && undev.rows.length) parts.push({ name: '未開發名單', ...undevCopy() });
-    else skip.push(undev ? '未開發名單（檔案裡沒有你這組）' : '未開發名單（要有保險未開發名單筆數報表）');
     const callReady = audit && perf && $('callOut').dataset.text;
     if (callReady) {
       const t = $('callOut').dataset.text;
       parts.push({ name: '聽 CALL 人員', html: `<span style="background:${CALL_BG};font-family:新細明體,PMingLiU,serif">${esc(t)}</span>`, text: t });
     } else skip.push('聽 CALL 人員（要有業績報表和審核作業）');
+    // 聽 CALL 人員之後：⑩ 未開發名單（名單到期日提醒）（使用者 2026-12-11 要求從開頭文字後面移到這裡）
+    if (undev && undev.rows.length) parts.push({ name: '未開發名單', ...undevCopy() });
+    else skip.push(undev ? '未開發名單（檔案裡沒有你這組）' : '未開發名單（要有保險未開發名單筆數報表）');
     if (perf) {
       try {
         const ar = amData(), html = amGroupHtml(ar, true), box = document.createElement('div'); box.innerHTML = html;
