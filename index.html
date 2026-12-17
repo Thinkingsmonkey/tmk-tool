@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 09:59</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 10:02</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1639,6 +1639,7 @@ td > div { line-height: inherit; }
   // 判斷句（使用者 2026-12-17：太亂、不要長得都一樣）：一檔名單一行，依情況換句型，同情況輪流用不同說法；
   // 使用者 2026-12-17 試過「檔名標題＋一人一行」後說這版比較好；回傳 [{text}]（不再有 head）
   // 數字不重複寫（下面大表格已有），👍 照促成率高到低、💪 照撥打次數少到多
+  const LR_PROJ_ARGB = 'FF1F3864'; // 判斷裡名單名的藍色
   const LR_SAY = {
     both: [
       (p, G, L) => `${p}：${G}打得不錯👍；${L}次數偏少，手上有的話再多撥幾次💪`,
@@ -1682,7 +1683,8 @@ td > div { line-height: inherit; }
         else out.push(item(say('low', p, G, L)));
       }
     }
-    return out;
+    // 名單名（冒號前，含冒號）分開放：畫面／信件／Excel 用粗體 14pt 藍字（使用者 2026-12-17）
+    return out.map(n => { const i = n.text.indexOf('：') + 1; return { ...n, proj: n.text.slice(0, i), rest: n.text.slice(i) }; });
   }
   function identifyListStatus(name) {
     const m = String(name).match(/^名單狀況查詢.*?_(\d{8})_([0-9A-Z]+)\.xls/i) || String(name).match(/^名單狀況查詢.*?_([0-9A-Z]{6,8})_/i);
@@ -1784,7 +1786,7 @@ td > div { line-height: inherit; }
       const notes = listRateNotes(bs);
       if (notes.length) {
         ws.getCell(r, 1).value = '判斷：'; ws.getCell(r, 1).font = F(12, { bold: true }); r++;
-        notes.forEach(n => { const c = ws.getCell(r, 1); c.value = n.head ? n.text : '・' + n.text; c.font = n.head ? F(12, { bold: true, color: { argb: 'FF1F3864' } }) : F(12); r++; }); // 標題藍色粗體、內容黑字（使用者 2026-12-17）
+        notes.forEach(n => { const c = ws.getCell(r, 1); c.value = { richText: [{ text: '・', font: F(12) }, { text: n.proj, font: F(14, { bold: true, color: { argb: LR_PROJ_ARGB } }) }, { text: n.rest, font: F(12) }] }; r++; }); // 名單名粗體 14pt 藍字、其他黑字（使用者 2026-12-17）
       }
       r++;
       for (const b of bs) {
@@ -1828,7 +1830,7 @@ td > div { line-height: inherit; }
     const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;text-align:center;white-space:nowrap;';
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
     const notes = listRateNotes(blocks);
-    const head = notes.length ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">判斷：</p>` + notes.map(n => n.head ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;color:#1f3864;margin:8px 0 2px">${escH(n.text)}</p>` : `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#000;margin:2px 0">・${escH(n.text)}</p>`).join('') : '';
+    const head = notes.length ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">判斷：</p>` + notes.map(n => `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#000;margin:2px 0">・<span style="font-size:14pt;font-weight:bold;color:#${LR_PROJ_ARGB.slice(2)}">${escH(n.proj)}</span>${escH(n.rest)}</p>`).join('') : '';
     return head + blocks.map(b => {
       const n = b.cols.length, yel = 'background:#ffff00;';
       return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
@@ -1842,7 +1844,7 @@ td > div { line-height: inherit; }
   function listRateText(blocks) {
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
     const notes = listRateNotes(blocks);
-    return (notes.length ? '判斷：\r\n' + notes.map(n => (n.head ? '' : '・') + n.text).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, b.cols.join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1]) + (t => t ? ' ' + t : '')(lrTag(x, b.cols[i + 1])))].join('\t')),
+    return (notes.length ? '判斷：\r\n' + notes.map(n => '・' + n.text).join('\r\n') + '\r\n\r\n' : '') + blocks.map(b => [b.title, b.cols.join('\t'), ...b.rows.map(x => [x.name, ...x.vals.map((v, i) => f(v, b.cols[i + 1]) + (t => t ? ' ' + t : '')(lrTag(x, b.cols[i + 1])))].join('\t')),
       ['', ...b.total.map((v, i) => f(v, b.cols[i + 1]))].join('\t'), ...(b.avg ? [`保險科平均\t平均撥打次數 ${b.avg.calls}\t促成率 ${f(b.avg.rate, '促成率(F/B)')}`] : [])].join('\r\n')).join('\r\n\r\n');
   }
 
