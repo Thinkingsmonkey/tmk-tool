@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.11 10:47</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 09:33</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1636,15 +1636,48 @@ td > div { line-height: inherit; }
   const LR_TAG_PROJ = /新卡|超模/;
   const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均）`;
   // 表格上方的判斷句（只看新卡、超模），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
+  // 判斷句（使用者 2026-12-17：太亂、不要長得都一樣）：一檔名單一行，依情況換句型，同情況輪流用不同說法；
+  // 數字不重複寫（下面大表格已有），👍 照促成率高到低、💪 照撥打次數少到多
+  const LR_SAY = {
+    both: [
+      (p, G, L) => `${p}：${G}打得不錯👍；${L}次數偏少，手上有的話再多撥幾次💪`,
+      (p, G, L) => `${p}：${G}這檔表現很好👍，${L}撥得比較少，名單還在的話再追一輪💪`,
+      (p, G, L) => `${p}：${G}打出成績了👍；${L}還有空間，可以再多打幾次💪`,
+    ],
+    good: [
+      (p, G) => `${p}：${G}這檔名單打得不錯👍，手上還有的話可以多打幾次`,
+      (p, G) => `${p}：${G}打出成績了👍，這檔名單值得多用`,
+      (p, G) => `${p}：${G}表現很好👍，有剩的名單可以再撥`,
+    ],
+    many: [
+      (p, G, L) => `${p}：這檔大家都還有空間，${L}可以再多打幾次💪`,
+      (p, G, L) => `${p}：整體撥打次數偏少，${L}名單還在的話再追一輪💪`,
+    ],
+    few: [
+      (p, G, L, n) => `${p}：${L}平均才撥 ${n} 次左右，名單還在的話再追一輪💪`,
+    ],
+    low: [
+      (p, G, L) => `${p}：${L}次數偏少，手上有的話再多撥幾次💪`,
+      (p, G, L) => `${p}：${L}還有空間，可以再多打幾次💪`,
+    ],
+  };
   function listRateNotes(blocks) {
-    const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), r2 = v => Math.round(v * 100) / 100, pct = v => (v * 100).toFixed(2) + '%';
+    const out = [], short = n => (n.length >= 3 ? n.slice(1) : n), used = {};
+    const say = (k, ...a) => { const t = LR_SAY[k], i = used[k] = (used[k] ?? -1) + 1; return t[i % t.length](...a); };
     for (const b of blocks) {
       if (!b.newCard) continue;
-      for (const x of b.rows) {
-        const good = x.tags.includes(LR_LIKE), low = x.tags.includes(LR_MUSCLE), who = `${short(x.name)} ${b.code}（${b.name}）`;
-        if (good && low) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}），平均只打 ${r2(x.calls)} 次（科平均 ${b.avg.calls} 次），手上還有的話可以多打幾次`);
-        else if (good) out.push(`${who}這檔名單打的不錯（促成率 ${pct(x.rate)}）${LR_LIKE}`);
-        else if (low) out.push(`${who}平均只打 ${r2(x.calls)} 次，低於科平均 ${b.avg.calls} 次，手上還有的話可以多打幾次${LR_MUSCLE}`);
+      const p = `${b.code} ${b.name}`;
+      const good = b.rows.filter(x => x.tags.includes(LR_LIKE)).sort((x, y) => y.rate - x.rate);
+      const low = b.rows.filter(x => x.tags.includes(LR_MUSCLE)).sort((x, y) => x.calls - y.calls);
+      const G = good.map(x => short(x.name)).join('、'), L = low.map(x => short(x.name)).join('、');
+      const active = b.rows.filter(x => (x.vals[1] || 0) > 0).length; // 有使用名單的人
+      if (good.length && low.length) out.push(say('both', p, G, L));
+      else if (good.length) out.push(say('good', p, G));
+      else if (low.length) {
+        const maxCalls = Math.max(...low.map(x => x.calls));
+        if (low.length >= 2 && maxCalls <= 1.3) out.push(say('few', p, G, L, Math.max(1, Math.round(maxCalls))));
+        else if (low.length >= 3 && low.length * 2 >= active) out.push(say('many', p, G, L));
+        else out.push(say('low', p, G, L));
       }
     }
     return out;
@@ -1749,7 +1782,7 @@ td > div { line-height: inherit; }
       const notes = listRateNotes(bs);
       if (notes.length) {
         ws.getCell(r, 1).value = '判斷：'; ws.getCell(r, 1).font = F(12, { bold: true }); r++;
-        notes.forEach(s => { ws.getCell(r, 1).value = '・' + s; ws.getCell(r, 1).font = F(12, { color: { argb: 'FFC00000' } }); r++; });
+        notes.forEach(s => { ws.getCell(r, 1).value = '・' + s; ws.getCell(r, 1).font = F(12); r++; }); // 黑字（使用者 2026-12-17）
       }
       r++;
       for (const b of bs) {
@@ -1793,7 +1826,7 @@ td > div { line-height: inherit; }
     const cell = 'border:1px solid #000;padding:2px 6px;font-family:新細明體,PMingLiU,serif;font-size:10pt;text-align:center;white-space:nowrap;';
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
     const notes = listRateNotes(blocks);
-    const head = notes.length ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">判斷：</p>` + notes.map(s => `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#c00000;margin:2px 0">・${escH(s)}</p>`).join('') : '';
+    const head = notes.length ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;font-weight:bold;margin:4px 0">判斷：</p>` + notes.map(s => `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#000;margin:2px 0">・${escH(s)}</p>`).join('') : '';
     return head + blocks.map(b => {
       const n = b.cols.length, yel = 'background:#ffff00;';
       return `<p style="font-family:新細明體,PMingLiU,serif;font-size:12pt;margin:10px 0 4px">${escH(b.title)}</p><table style="border-collapse:collapse">` +
