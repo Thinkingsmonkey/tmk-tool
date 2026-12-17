@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 09:33</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 09:40</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -188,7 +188,7 @@
     </div>
     <div id="lrMsg" class="msg"></div>
     <div id="lrBody" class="hidden">
-      <div class="note">黃底＝促成率高於保險科平均；促成率後面的 👍＝促成率 &gt; 3%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均，有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
+      <div class="note">黃底＝促成率高於保險科平均；促成率後面的 👍＝促成率 &gt; 3%；平均撥打次數後面的 💪＝低於保險科平均（有使用名單的人才看）。保險科平均取「專案執行成效」最新那天的工作表。</div>
       <div class="row" style="margin-top:12px">
         <button id="cpLr">複製表格（貼到 Outlook）</button>
         <button class="light" id="dlLr">存檔 名單促成率（Excel）</button>
@@ -1634,7 +1634,7 @@ td > div { line-height: inherit; }
   const LR_TAG_COL = { [LR_LIKE]: '促成率(F/B)', [LR_MUSCLE]: '平均撥打次數(C/B)' };
   const lrTag = (x, h) => x.tags.filter(t => LR_TAG_COL[t] === h).join('');
   const LR_TAG_PROJ = /新卡|超模/;
-  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝秀肌肉（低於保險科平均）`;
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝低於保險科平均`;
   // 表格上方的判斷句（只看新卡、超模），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   // 判斷句（使用者 2026-12-17：太亂、不要長得都一樣）：一檔名單一行，依情況換句型，同情況輪流用不同說法；
   // 數字不重複寫（下面大表格已有），👍 照促成率高到低、💪 照撥打次數少到多
