@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 09:33</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 15:23</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1769,6 +1769,13 @@ td > div { line-height: inherit; }
     const tail = en ? (fr && mmdd(fr) !== mmdd(en) ? `${mmdd(fr)}初訪強回${mmdd(en)}關閉` : `${mmdd(en)}關閉`) : '';
     return `${code} ${p.name}${wm} ${tail}`.trim();
   }
+  // 輸出順序跟放檔案的先後無關（使用者 2026-12-23）：工作月舊→新，同工作月照關閉日，再照代碼；查不到工作月的排最後
+  const lrEnd = p => { const m = String(p ? p.end : '').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : null; };
+  const lrOrder = (a, b) => {
+    const k = x => [x.roc && x.wm ? x.roc * 100 + x.wm : Infinity, x.end || Infinity];
+    const p = k(a), q = k(b), i = p[0] !== q[0] ? 0 : 1;
+    return p[i] !== q[i] ? (p[i] < q[i] ? -1 : 1) : a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+  };
   // 組成要輸出的區塊（Excel、信件、畫面共用）
   function listRateBlocks(lists, projs) {
     return lists.map(L => {
@@ -1784,8 +1791,8 @@ td > div { line-height: inherit; }
         if (newCard && avg && avg.calls != null && used > 0 && calls < avg.calls) tags.push(LR_MUSCLE);
         return { name: x.name, vals: v.slice(0, cols.length - 1), hi: pom ? given > 0 : !!(avg && rate > avg.rate), tags, rate, calls };
       });
-      return { code: L.code, name: p ? p.name : '', pom, newCard, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null };
-    });
+      return { code: L.code, name: p ? p.name : '', pom, newCard, title: lrTitle(L.code, p), cols, rows, total: L.total.slice(0, cols.length - 1), avg, wm: p ? p.wm : null, roc: (lrTitle(L.code, p).match(/\((\d{3})年/) || [])[1] || null, end: lrEnd(p) };
+    }).sort(lrOrder);
   }
   const LR_ZH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
   const lrSheetName = b => (b.roc && b.wm ? `${b.roc}-${LR_ZH[b.wm]}工` : '名單促成率');
