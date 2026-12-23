@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 09:14</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 09:33</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1358,6 +1358,14 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       let p = parseYmd(String(D)); do { p.setDate(p.getDate() - 1); } while (!isWorkday(p, cal));
       if (lastPerf < ymd(p)) warn.push(`業績報表只到 ${rocDot(parseYmd(String(lastPerf)))}，${rocDot(p)} 的舉績沒有算進來，請放最新的業績報表`);
     }
+    // 業績報表還是上個工作月的（例：116/01 第一天早上，報表還是 115/12）：報表裡的累計都屬於上個工作月，不能算進本工
+    // （使用者 2026-12-23：115.12.22 進件的是 1工第一天，表裡卻算在 12工）→ 本工舉績只算本工日期的每日欄＋審核作業，核實／契撤先算 0
+    const inWm = d => d >= m.start && d <= m.end;
+    const perfOld = !perf.dates.some(inWm) || perf.dates.some(d => d < m.start);
+    if (perfOld) {
+      const pm = workMonthOf(Math.max(...perf.dates.filter(d => d < m.start), 0));
+      warn.push(`業績報表還是${pm ? '上個工作月（' + pm.ym + '）' : '別的工作月'}的，${m.ym} 的舉績只算 ${rocDot(parseYmd(String(m.start)))} 之後的件（審核作業）；核實、契撤先算 0，等新的業績報表`);
+    }
     const yday = {};
     if (audit) audit.cases.forEach(c => { const y = yday[c.服務人員] || (yday[c.服務人員] = { n: 0, p: 0 }); y.n++; y.p += (Number(c.業績FYP) || 0) / 10000; });
     const factor = hsRate * (1 - cxRate);
@@ -1383,7 +1391,10 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       const pending = hasSend ? sendMonth.filter(c => c.who === p.name && !hsIds.has(c.id) && c.date !== String(D)) : null; // 昨天剛進的件另外說明
       const y = yday[p.name] || { n: 0, p: 0 };
       const dayDP = perfHasD && p.dayP ? p.dayP[D] || 0 : 0, dayDN = perfHasD ? p.counts[D] || 0 : 0;
-      const jj = addAudit ? p.jjP - dayDP + y.p : p.jjP, net = p.netP;
+      // 報表是上個工作月的：只加本工日期的每日欄（扣掉 D，因為 D 用審核作業）
+      const curP = perfOld ? perf.dates.filter(d => inWm(d) && !(addAudit && d === D)).reduce((a, d) => a + ((p.dayP && p.dayP[d]) || 0), 0) : 0;
+      const curN = perfOld ? perf.dates.filter(d => inWm(d) && !(addAudit && d === D)).reduce((a, d) => a + (p.counts[d] || 0), 0) : 0;
+      const jj = perfOld ? curP + (addAudit ? y.p : 0) : addAudit ? p.jjP - dayDP + y.p : p.jjP, net = perfOld ? 0 : p.netP;
       const jjNeed = target * ratio, netNeed = level * ratio;
       const proj = passed ? jj / passed * total : 0;
       const jjOk = jj >= jjNeed - 1e-9, netOk = net >= netNeed - 1e-9;
@@ -1391,17 +1402,17 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
       return {
         name: p.name, level, levelOrig: p.level, levelEdited: level !== p.level, target: r1(target),
         goal, goalEdited: goalOv != null, hsR, cxR, hsEdited: hsOv != null, cxEdited: cxOv != null, factor: pFactor, jj: r1(jj), jjNeed: r1(jjNeed), net: r1(net), netNeed: r1(netNeed),
-        hs: r1(p.hsP), cx: r1(p.cxP), jjN: addAudit ? p.jjN - dayDN + y.n : p.jjN, yN: y.n, yP: r1(y.p),
+        hs: perfOld ? 0 : r1(p.hsP), cx: perfOld ? 0 : r1(p.cxP), jjN: perfOld ? curN + (addAudit ? y.n : 0) : addAudit ? p.jjN - dayDN + y.n : p.jjN, yN: y.n, yP: r1(y.p),
         jjRate: target ? jj / target : 0, netRate: level ? net / level : 0,
         gap: r1(Math.max(0, target - jj)), perDay: remain ? r1(Math.max(0, target - jj) / remain) : null,
         proj: r1(proj), projShort: proj < target - 1e-9, jjOk, netOk, light,
         jjReach: jj >= target - 1e-9, netReach: net >= level - 1e-9,
-        excluded, hsN: p.hsN, hsList, pending, jjNBefore: p.jjN - dayDN, pendingN: Math.max(0, p.jjN - dayDN - p.hsN),
+        excluded, hsN: perfOld ? 0 : p.hsN, hsList: perfOld ? [] : hsList, pending, jjNBefore: perfOld ? curN : p.jjN - dayDN, pendingN: perfOld ? 0 : Math.max(0, p.jjN - dayDN - p.hsN),
       };
     });
     // 剩幾天（含今天）：工作月最後一天核實只到下午四點，算半天（例：11/18 → 今天＋11/19 半天＝1.5 天）
     const daysLeft = todayN ? total - todayN + 1 - 0.5 : null;
-    return { month: m, D, today, todayN, daysLeft, total, passed, remain, ratio, factor, rows, warn, quote: quoteOf(today), addAudit, hasSend, updated: !addAudit };
+    return { month: m, D, today, todayN, daysLeft, total, passed, remain, ratio, factor, rows, warn, quote: quoteOf(today), addAudit, hasSend, updated: !addAudit, perfOld };
   }
 
   // ---------- 寫 C：進件 EMAIL ----------
