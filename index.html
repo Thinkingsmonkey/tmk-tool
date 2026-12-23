@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.17 10:02</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 09:14</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1111,7 +1111,8 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     return { cols, rows, hits, text, warn, updated: lastSrc === '業績報表' };
   }
 
-  // ---------- 工作月（直效行銷部 115 年業績受理進度表，IMG_6495） ----------
+  // ---------- 工作月（直效行銷部業績受理進度表：115 年 IMG_6495、116 年使用者 2026-12-23 給的照片） ----------
+  // 欄位：業績月、起始日、截止日、核實(抽取日)、當月工作日
   const WORK_MONTHS = [
     ['115/01', 20251223, 20260122, 20260128, 21], ['115/02', 20260123, 20260223, 20260224, 17],
     ['115/03', 20260224, 20260324, 20260327, 20], ['115/04', 20260325, 20260423, 20260428, 20],
@@ -1119,6 +1120,12 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     ['115/07', 20260623, 20260722, 20260729, 22], ['115/08', 20260723, 20260820, 20260827, 21],
     ['115/09', 20260821, 20260917, 20260924, 20], ['115/10', 20260918, 20261020, 20261028, 20],
     ['115/11', 20261021, 20261119, 20261126, 21], ['115/12', 20261120, 20261221, 20261229, 22],
+    ['116/01', 20261222, 20270120, 20270127, 20], ['116/02', 20270121, 20270219, 20270224, 17],
+    ['116/03', 20270222, 20270323, 20270329, 21], ['116/04', 20270324, 20270422, 20270427, 20],
+    ['116/05', 20270423, 20270521, 20270527, 20], ['116/06', 20270524, 20270621, 20270628, 20],
+    ['116/07', 20270622, 20270721, 20270728, 22], ['116/08', 20270722, 20270819, 20270827, 21],
+    ['116/09', 20270820, 20270920, 20270927, 21], ['116/10', 20270921, 20271020, 20271027, 20],
+    ['116/11', 20271021, 20271119, 20271126, 21], ['116/12', 20271122, 20271221, 20271229, 22],
   ].map(([ym, start, end, verify, days]) => ({ ym, start, end, verify, days }));
   const workMonthOf = d => WORK_MONTHS.find(m => d >= m.start && d <= m.end) || null;
   // 起訖之間（含）的上班日，依辦公日曆
@@ -1338,7 +1345,7 @@ window.SIDE_B64="UEsDBBQAAAAIADCxgl1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3
     const perfHasD = perf.dates.includes(D);            // 資料算到哪一天（昨天）
     const today = ymd(nextWorkday(parseYmd(String(D)), cal)); // 早上報表給的那一天
     const m = workMonthOf(D);
-    if (!m) throw new Error(`${rocDot(parseYmd(String(D)))} 不在 115 年的工作月表裡`);
+    if (!m) throw new Error(`${rocDot(parseYmd(String(D)))} 不在工作月表裡（目前有 115、116 年；新年度的「業績受理進度表」請拍給我加進去）`);
     const all = workdaysBetween(m.start, m.end, cal);
     if (all.length !== m.days) warn.push(`${m.ym} 工作月表寫 ${m.days} 天，依辦公日曆算出 ${all.length} 天，以工作月表為準`);
     const total = m.days, passed = Math.min(total, all.filter(d => d <= D).length);
