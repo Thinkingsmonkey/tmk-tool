@@ -92,7 +92,7 @@
 <body>
 <main>
   <h1>電銷報表工具</h1>
-  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.23 15:23</span></p>
+  <p class="sub">不用網路。把公司的 Excel 拖進來，自動產出報表。　<span style="font-size:15px">版本 115.12.25 11:52</span></p>
   <nav class="tabs">
     <button class="light" type="button" data-tabbtn="daily">每日報表</button>
     <button class="light" type="button" data-tabbtn="hist">歷史分析</button>
@@ -1652,7 +1652,9 @@ td > div { line-height: inherit; }
   const LR_TAG_COL = { [LR_LIKE]: '促成率(F/B)', [LR_MUSCLE]: '平均撥打次數(C/B)' };
   const lrTag = (x, h) => x.tags.filter(t => LR_TAG_COL[t] === h).join('');
   const LR_TAG_PROJ = /新卡|超模/;
-  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均、POM＝有分配到名單；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝低於保險科平均`;
+  // 說明列：有會標 👍／💪 的專案（新卡、超模）才出現；只有 POM 時不放、也不提 POM（使用者 2026-12-25）
+  const lrLegend = blocks => blocks.some(b => b.newCard) ? LR_LEGEND : '';
+  const LR_LEGEND = `黃底：新卡等＝促成率高於保險科平均；促成率後面的 👍＝促成率 > ${LR_GOOD * 100}%；平均撥打次數後面的 💪＝低於保險科平均`;
   // 表格上方的判斷句（只看新卡、超模），例：（名字）465TS2B 這檔名單打的不錯，手上還有的話可以多打幾次
   // 判斷句（使用者 2026-12-17：太亂、不要長得都一樣）：一檔名單一行，依情況換句型，同情況輪流用不同說法；
   // 使用者 2026-12-17 試過「檔名標題＋一人一行」後說這版比較好；回傳 [{text}]（不再有 head）
@@ -1844,7 +1846,7 @@ td > div { line-height: inherit; }
         r++;
       }
       r++;
-      ws.getCell(r, 1).value = LR_LEGEND;
+      ws.getCell(r, 1).value = lrLegend(bs) || null;
       ws.getCell(r, 1).font = F(10, { color: { argb: 'FF808080' } });
       ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
     }
@@ -1864,7 +1866,7 @@ td > div { line-height: inherit; }
         `<tr><td style="${cell}"></td>${b.total.map((v, i) => `<td style="${cell}">${f(v, b.cols[i + 1])}</td>`).join('')}</tr>` +
         (b.avg ? `<tr>${Array.from({ length: n }, (_, i) => i === 3 ? `<td style="${cell}color:#ff0000">${b.avg.calls ?? ''}</td>` : i === 8 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;white-space:nowrap;text-align:right">保險科平均</td>` : i === 9 ? `<td style="font-family:新細明體,PMingLiU,serif;font-size:12pt;color:#ff0000;text-align:center">${f(b.avg.rate, '促成率(F/B)')}</td>` : '<td></td>').join('')}</tr>` : '') +
         '</table>';
-    }).join('') + `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">${escH(LR_LEGEND)}</p>`;
+    }).join('') + (lrLegend(blocks) ? `<p style="font-family:新細明體,PMingLiU,serif;font-size:10pt;color:#808080;margin:8px 0 0">${escH(lrLegend(blocks))}</p>` : '');
   }
   function listRateText(blocks) {
     const f = (v, h) => v == null ? '0' : LR_PCT.has(h) ? (v * 100).toFixed(2) + '%' : String(v);
